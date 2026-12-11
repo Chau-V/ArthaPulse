@@ -1,0 +1,22 @@
+# Python / Jupyter artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# Generated market data & scan outputs
+data/
+output/
+dashboard.html
+_site/
+
+# Secrets & local broker credentials
+.env
+*.token.json
+secrets.toml
+.streamlit/secrets.toml
+
+# Local project specification
+GEMINI.md

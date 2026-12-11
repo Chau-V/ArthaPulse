@@ -1,0 +1,12 @@
+yfinance>=1.0
+pandas>=2.0
+numpy>=1.24
+requests>=2.31
+beautifulsoup4>=4.12
+lxml>=5.0
+scikit-learn>=1.4
+smartmoneyconcepts>=0.0.26
+streamlit>=1.37
+nselib>=2.4
+bseindia>=0.1
+ipykernel>=6.29
