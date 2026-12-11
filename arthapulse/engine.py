@@ -451,8 +451,8 @@ def run_radar(
             pre["15m"] = modal_15m[c["yf_symbol"]]
         if preload_intraday_modals and c["symbol"] in {m["symbol"] for m in top_modal_cards}:
             drilldowns[c["symbol"]] = build_symbol_drilldown(c["symbol"], c["yf_symbol"], c, inst_ctx, pre)
-        elif not preload_intraday_modals and pre:
-            # Zero extra network calls: seed available TFs immediately
+        elif pre:
+            # Zero extra network calls: seed available TFs immediately for all visible cards
             tfs_seed = {}
             for tf_k, df_k in pre.items():
                 intraday_k = tf_k != "1D"

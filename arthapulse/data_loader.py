@@ -19,8 +19,11 @@ def _normalize_single_df(raw: pd.DataFrame) -> pd.DataFrame | None:
         return None
     df = raw.copy()
     if isinstance(df.columns, pd.MultiIndex):
-        # Flatten if single-ticker MultiIndex survived
-        df.columns = [str(c[0]).lower() for c in df.columns]
+        lvl0_low = {str(c[0]).lower() for c in df.columns}
+        if "close" in lvl0_low and "open" in lvl0_low:
+            df.columns = [str(c[0]).lower() for c in df.columns]
+        else:
+            df.columns = [str(c[-1]).lower() for c in df.columns]
     else:
         df.columns = [str(c).lower() for c in df.columns]
 

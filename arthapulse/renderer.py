@@ -118,6 +118,11 @@ select:focus, input[type="number"]:focus {{ border-color: var(--cyan); }}
   background: linear-gradient(135deg, rgba(16,185,129,0.28), rgba(6,182,212,0.22));
   border-color: rgba(52,211,153,0.55); color: #ecfdf5;
 }}
+.btn-pending {{
+  border-color: #fbbf24 !important;
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.45);
+  color: #fef3c7 !important;
+}}
 .btn-replay {{
   background: linear-gradient(135deg, rgba(139,92,246,0.24), rgba(6,182,212,0.2));
   border-color: rgba(139,92,246,0.45);
@@ -1540,11 +1545,27 @@ function showTooltip(ev, encoded) {{
 function hideTooltip() {{ document.getElementById("cardTooltip").style.display = "none"; }}
 
 // ---------------- Drill-Down Modal ----------------
+function isLiveApiAvailable() {{
+  return Boolean(!EMBED_MODE && (API_BASE || window.location.protocol.startsWith("http")));
+}}
+
+function markPendingRefresh() {{
+  const btn = document.getElementById("btnRefreshNow");
+  if (!btn) return;
+  const meta = SNAPSHOT.meta || {{}};
+  const changed =
+    document.getElementById("selAsset").value !== meta.asset_class ||
+    document.getElementById("selUniverse").value !== meta.universe ||
+    document.getElementById("selTimeframe").value !== meta.timeframe;
+  btn.classList.toggle("btn-pending", changed);
+  btn.textContent = changed ? "Apply & Refresh" : "Refresh Now";
+}}
+
 function openDrilldown(symbol) {{
   modalSymbol = symbol;
   const dd = (SNAPSHOT.drilldowns || {{}})[symbol];
   if (!dd) {{
-    if (API_BASE || window.location.protocol.startsWith("http")) {{
+    if (isLiveApiAvailable()) {{
       fetch(`${{API_BASE}}/api/drilldown?symbol=${{encodeURIComponent(symbol)}}&timeframe=${{modalTf}}`)
         .then(r => r.json())
         .then(payload => {{
@@ -1570,7 +1591,25 @@ function renderModalContent() {{
   pill.textContent = `${{fmtNum(dd.price)}} (${{fmtPct(dd.change_pct)}})`;
   pill.className = "pill " + ((dd.change_pct || 0) >= 0 ? "pill-bull" : "pill-bear");
   if (!tfData || !tfData.candles || !tfData.candles.length) {{
-    document.getElementById("modalSidebar").innerHTML = `<div class="sb-sec">No bars for ${{modalTf}}.</div>`;
+    if (isLiveApiAvailable() && !dd._fetchingTf) {{
+      dd._fetchingTf = true;
+      document.getElementById("modalSidebar").innerHTML = `<div class="sb-sec">Loading ${{modalTf}} live bars...</div>`;
+      fetch(`${{API_BASE}}/api/drilldown?symbol=${{encodeURIComponent(modalSymbol)}}&timeframe=${{modalTf}}`)
+        .then(r => r.json())
+        .then(payload => {{
+          dd.timeframes = Object.assign({{}}, dd.timeframes || {{}}, payload.timeframes || {{}});
+          dd._fetchingTf = false;
+          if (dd.timeframes[modalTf]) renderModalContent();
+          else document.getElementById("modalSidebar").innerHTML = `<div class="sb-sec">No bars for ${{modalTf}}.</div>`;
+        }})
+        .catch(() => {{
+          dd._fetchingTf = false;
+          document.getElementById("modalSidebar").innerHTML = `<div class="sb-sec">No bars for ${{modalTf}}.</div>`;
+        }});
+      return;
+    }}
+    const avail = Object.keys(dd.timeframes || {{}}).join(", ") || "none";
+    document.getElementById("modalSidebar").innerHTML = `<div class="sb-sec">No preloaded bars for ${{modalTf}} in static snapshot (available: ${{avail}}).</div>`;
     return;
   }}
   renderChartAndOverlays(tfData);
@@ -1734,14 +1773,19 @@ async function fetchLiveSnapshot() {{
   const asset = document.getElementById("selAsset").value;
   const univ = document.getElementById("selUniverse").value;
   const tf = document.getElementById("selTimeframe").value;
-  const canCallApi = Boolean(!EMBED_MODE && (API_BASE || window.location.protocol.startsWith("http")));
+  const canCallApi = isLiveApiAvailable();
   if (!canCallApi) {{
     if (EMBED_MODE) window.parent.postMessage({{ type: "arthapulse_controls", asset_class: asset, universe: univ, timeframe: tf }}, "*");
+    const noteEl = document.getElementById("radarMetaNote");
+    if (noteEl && (asset !== SNAPSHOT.meta.asset_class || univ !== SNAPSHOT.meta.universe || tf !== SNAPSHOT.meta.timeframe)) {{
+      noteEl.textContent = `Static snapshot (${{SNAPSHOT.meta.asset_class}} · ${{SNAPSHOT.meta.universe}} · ${{SNAPSHOT.meta.timeframe}}) · Use Live Server or Streamlit for live switching`;
+    }}
+    markPendingRefresh();
     replayFlowAnimation();
     return;
   }}
   const btn = document.getElementById("btnRefreshNow");
-  btn.textContent = "Refreshing..."; btn.disabled = true;
+  btn.textContent = "Refreshing..."; btn.disabled = true; btn.classList.remove("btn-pending");
   try {{
     const url = `${{API_BASE}}/api/snapshot?asset_class=${{encodeURIComponent(asset)}}&universe=${{encodeURIComponent(univ)}}&timeframe=${{encodeURIComponent(tf)}}&refresh=1`;
     const resp = await fetch(url);
@@ -1751,7 +1795,15 @@ async function fetchLiveSnapshot() {{
       bootRender();
     }}
   }} catch (e) {{ console.warn("Live refresh failed:", e); }}
-  finally {{ btn.textContent = "Refresh Now"; btn.disabled = false; }}
+  finally {{ btn.disabled = false; markPendingRefresh(); }}
+}}
+
+function handleControlChange() {{
+  const mode = document.getElementById("selRefreshMode").value;
+  markPendingRefresh();
+  if (mode === "auto" && isLiveApiAvailable()) {{
+    fetchLiveSnapshot();
+  }}
 }}
 
 function wireEvents() {{
@@ -1759,10 +1811,10 @@ function wireEvents() {{
     const asset = document.getElementById("selAsset").value;
     const univs = SNAPSHOT.meta.universes_by_asset[asset] || [];
     document.getElementById("selUniverse").innerHTML = univs.map(u => `<option value="${{u}}">${{u}}</option>`).join("");
-    if (!EMBED_MODE && (API_BASE || window.location.protocol.startsWith("http"))) fetchLiveSnapshot();
+    handleControlChange();
   }});
-  document.getElementById("selUniverse").addEventListener("change", () => {{ if (!EMBED_MODE && (API_BASE || window.location.protocol.startsWith("http"))) fetchLiveSnapshot(); }});
-  document.getElementById("selTimeframe").addEventListener("change", () => {{ if (!EMBED_MODE && (API_BASE || window.location.protocol.startsWith("http"))) fetchLiveSnapshot(); }});
+  document.getElementById("selUniverse").addEventListener("change", handleControlChange);
+  document.getElementById("selTimeframe").addEventListener("change", handleControlChange);
   document.getElementById("btnRefreshNow").addEventListener("click", fetchLiveSnapshot);
   document.getElementById("btnReplayFlow").addEventListener("click", replayFlowAnimation);
   document.getElementById("btnClearSecFilter").addEventListener("click", () => {{
@@ -1802,7 +1854,7 @@ function wireEvents() {{
 function setupAutoRefresh() {{
   if (autoTimer) clearInterval(autoTimer);
   const mode = document.getElementById("selRefreshMode").value;
-  if (mode === "auto" && !EMBED_MODE && (API_BASE || window.location.protocol.startsWith("http"))) {{
+  if (mode === "auto" && isLiveApiAvailable()) {{
     const sec = Math.max(15, parseInt(document.getElementById("inpInterval").value || "60", 10));
     autoTimer = setInterval(fetchLiveSnapshot, sec * 1000);
   }}
@@ -1810,6 +1862,7 @@ function setupAutoRefresh() {{
 
 function bootRender() {{
   populateControls();
+  markPendingRefresh();
   renderHeaderAndMacro();
   renderSectors();
   renderCards();

@@ -35,11 +35,14 @@ def cached_radar(asset_class: str, universe: str, timeframe: str, cache_buster: 
         universe=universe,
         timeframe=timeframe,
         refresh_institutional=True,
+        force_institutional=cache_buster > 0,
     )
 
 
 if "cache_buster" not in st.session_state:
     st.session_state.cache_buster = 0
+if "active_params" not in st.session_state:
+    st.session_state.active_params = ("Equity Cash", "NIFTY 50", "1D")
 
 with st.sidebar:
     st.title("ArthaPulse Controls")
@@ -47,16 +50,25 @@ with st.sidebar:
     asset_class = st.selectbox("Asset Class", list(ASSET_CLASSES), index=0)
     universe = st.selectbox("Universe", list(UNIVERSES_BY_ASSET[asset_class]), index=0)
     timeframe = st.selectbox("Timeframe", list(TIMEFRAMES), index=0)
-    auto_refresh = st.toggle("Auto Refresh", value=False)
+    refresh_mode = st.selectbox("Refresh Mode", ["Manual", "Auto"], index=0)
     interval_sec = st.number_input("Refresh Interval (sec)", min_value=30, max_value=900, value=90, step=15)
+
+    selected_params = (asset_class, universe, timeframe)
+    if refresh_mode == "Auto":
+        st.session_state.active_params = selected_params
+    elif selected_params != st.session_state.active_params:
+        st.warning("Pending changes — click Refresh Now to apply.")
+
     if st.button("Refresh Now", use_container_width=True, type="primary"):
+        st.session_state.active_params = selected_params
         st.session_state.cache_buster += 1
         st.rerun()
     st.divider()
     st.info("Phase 2 (Local): Connect Read-Only Kite MCP for live Futures OI/basis, Option Chain OI Heatmap, PCR & MCX.")
     st.caption("Built by Chau · Educational analysis, not investment advice.")
 
-snapshot = cached_radar(asset_class, universe, timeframe, st.session_state.cache_buster)
+act_asset, act_univ, act_tf = st.session_state.active_params
+snapshot = cached_radar(act_asset, act_univ, act_tf, st.session_state.cache_buster)
 html_doc = render_dashboard_html(snapshot, live_api_base="", embed_mode=True)
 
 if hasattr(st, "iframe"):
@@ -64,7 +76,7 @@ if hasattr(st, "iframe"):
 else:
     components.html(html_doc, height=1620, scrolling=True)
 
-if auto_refresh:
+if refresh_mode == "Auto":
     time.sleep(int(interval_sec))
     st.session_state.cache_buster += 1
     st.rerun()

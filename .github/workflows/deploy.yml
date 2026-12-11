@@ -5,9 +5,10 @@ on:
     branches: ["main"]
   workflow_dispatch:
   schedule:
-    # NSE market hours (IST Mon-Fri: 09:30, 11:30, 13:30, 15:45 IST -> 04:00, 06:00, 08:00, 10:15 UTC)
-    - cron: "0 4,6,8 * * 1-5"
-    - cron: "15 10 * * 1-5"
+    # NSE market hours Mon-Fri every 15 min: 09:15 IST (03:45 UTC) through 15:45 IST (10:15 UTC)
+    - cron: "45 3 * * 1-5"
+    - cron: "*/15 4-9 * * 1-5"
+    - cron: "0,15 10 * * 1-5"
 
 permissions:
   contents: read
