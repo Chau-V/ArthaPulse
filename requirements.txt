@@ -10,3 +10,5 @@ streamlit>=1.37
 nselib>=2.4
 bseindia>=0.1
 ipykernel>=6.29
+starlette>=0.37
+uvicorn>=0.30

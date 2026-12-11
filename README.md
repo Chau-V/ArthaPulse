@@ -74,9 +74,9 @@ C:\Users\CV\miniconda3\envs\india-market\python.exe generate_dashboard.py --asse
 
 ### 2. Run Local Live Interactive Server
 ```powershell
-C:\Users\CV\miniconda3\envs\india-market\python.exe live_dashboard_server.py --host 127.0.0.1 --port 8765
+C:\Users\CV\miniconda3\envs\india-market\python.exe live_dashboard_server.py --host 127.0.0.1 --port 5678
 ```
-Open `http://127.0.0.1:8765` in your browser for live dropdown switching, auto-refresh, and on-demand drill-down charts.
+Open `http://127.0.0.1:5678` in your browser for live dropdown switching, auto-refresh, and on-demand drill-down charts.
 
 ### 3. Run Streamlit App
 ```powershell
