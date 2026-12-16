@@ -36,6 +36,13 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Run unit tests (causal invariance & ML)
+        env:
+          PYTHONUTF8: "1"
+          PYTHONIOENCODING: "utf-8"
+        run: |
+          python -m unittest discover -s tests -v
+
       - name: Generate ArthaPulse static dashboard
         env:
           PYTHONUTF8: "1"
