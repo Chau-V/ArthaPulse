@@ -413,7 +413,6 @@ select:focus, input[type="number"]:focus {{ border-color: var(--cyan); }}
         <span class="brand-title" id="brandTitle">ArthaPulse</span>
         <span class="pill pill-cyan" id="regimeBadge">REGIME: ...</span>
         <span class="pill pill-amber" id="vixBadge">INDIA VIX: ...</span>
-        <span class="pill" id="sourceBadge">yfinance + Automated Flows</span>
         <span class="pill" id="sessionBadge">SESSION</span>
       </div>
       <div class="brand-sub" id="brandSub">Agentic Multi-Asset Quantitative Engine · Zero-Look-Ahead Causal Market Structure, Unsupervised Anomaly Detection &amp; Institutional Flows</div>
@@ -671,7 +670,6 @@ function renderHeaderAndMacro() {{
 
   const vix = inst.india_vix || {{}};
   document.getElementById("vixBadge").textContent = vix.value ? `INDIA VIX: ${{vix.value}} (${{vix.change >= 0 ? "+" : ""}}${{vix.change}})` : "INDIA VIX: N/A";
-  document.getElementById("sourceBadge").textContent = m.data_source;
   document.getElementById("sessionBadge").textContent = `${{m.market_status}} · ${{m.generated_at}}`;
 
   const strip = document.getElementById("macroStrip");

@@ -81,6 +81,7 @@ class TestUniversesAndRenderer(unittest.TestCase):
         self.assertIn("footerRight", html)
         self.assertIn(": Built by ", html)
         self.assertIn("Delayed Market Data", html)
+        self.assertNotIn("sourceBadge", html)
         self.assertNotIn("joshyattridge", html)
         self.assertNotIn("smart-money-concepts", html)
 
