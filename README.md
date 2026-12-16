@@ -1,7 +1,7 @@
 # ArthaPulse
 
 **Live Smart Money, Order-Flow & Institutional Radar Dashboard for Equity, Futures, Options & Commodities**  
-*Built by Chau*
+*Built by Chau* · [Repository](https://github.com/Chau-V/ArthaPulse-agentic-quant-causal-engine) · [Live Static Dashboard (GitHub Pages)](https://chau-v.github.io/ArthaPulse-agentic-quant-causal-engine/)
 
 ArthaPulse is an automated, cloud-safe market intelligence engine for Indian equities, futures proxies, options institutional flow, and global/Indian commodity benchmarks. It combines zero-look-ahead causal Smart Money Concepts (`smartmoneyconcepts`), market regime risk scoring, 21-sector Relative Rotation Graphs (RRG), automated institutional flows (`fpi.nsdl.co.in`, `nselib`, `api.bseindia.com`), Robust MAD Volume Z-Scores, `scikit-learn` `IsolationForest` anomaly detection, and exhaustion/climax alerts across five delivery surfaces.
 

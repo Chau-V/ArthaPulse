@@ -21,7 +21,7 @@ from arthapulse.engine import build_symbol_drilldown, run_radar
 from arthapulse.institutional_feeds import get_institutional_context
 from arthapulse.renderer import render_dashboard_html
 
-REPO_URL = os.environ.get("ARTHAPULSE_REPO_URL", "https://github.com/Chau-V/ArthaPulse")
+REPO_URL = os.environ.get("ARTHAPULSE_REPO_URL", "https://github.com/Chau-V/ArthaPulse-agentic-quant-causal-engine")
 
 _SNAPSHOT_CACHE: dict[tuple[str, str, str], tuple[float, dict[str, Any]]] = {}
 _CACHE_TTL_SEC = 180.0

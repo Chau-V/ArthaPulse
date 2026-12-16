@@ -13,7 +13,7 @@ from arthapulse.config import ASSET_CLASSES, ROOT_DIR, TIMEFRAMES
 from arthapulse.engine import run_radar
 from arthapulse.renderer import write_dashboard_html
 
-REPO_URL = os.environ.get("ARTHAPULSE_REPO_URL", "https://github.com/Chau-V/ArthaPulse")
+REPO_URL = os.environ.get("ARTHAPULSE_REPO_URL", "https://github.com/Chau-V/ArthaPulse-agentic-quant-causal-engine")
 
 
 def main(argv: list[str] | None = None) -> int:
