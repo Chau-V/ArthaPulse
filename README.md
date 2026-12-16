@@ -1,9 +1,9 @@
-# ArthaPulse
+# ArthaPulse — Agentic Causal Market-Structure & Unsupervised ML Engine
 
-**Live Smart Money, Order-Flow & Institutional Radar Dashboard for Equity, Futures, Options & Commodities**  
+**Automated Multi-Asset Quantitative Intelligence, Zero-Look-Ahead Market Structure & Unsupervised Cross-Sectional ML for Equity, Futures, Options & Commodities**  
 *Built by Chau* · [Repository](https://github.com/Chau-V/ArthaPulse-agentic-quant-causal-engine) · [Live Static Dashboard (GitHub Pages)](https://chau-v.github.io/ArthaPulse-agentic-quant-causal-engine/)
 
-ArthaPulse is a **skill-orchestrated quantitative & unsupervised ML engine** for Indian equities, futures proxies, options institutional flows, and commodity benchmarks. It pairs **zero-look-ahead bar-close causal market-structure inference** with **robust MAD statistics**, **cross-sectional `IsolationForest` anomaly scoring**, **21-sector Relative Rotation Graphs (RRG)**, and **automated institutional flow pipelines** across five synchronized delivery surfaces.
+ArthaPulse is an automated, cloud-safe quantitative market intelligence engine for Indian equities, futures proxies, options institutional flow, and commodity benchmarks. Rather than relying on black-box price predictors or repainting technical indicators, ArthaPulse pairs a **strictly causal (zero-look-ahead) market-structure engine** (`causal_smc.py`), **unsupervised cross-sectional anomaly detection** (`IsolationForest` + prior-window Robust MAD Z-scores in `quant_ml.py`), **21-sector Relative Rotation Graphs (RRG)**, and **automated institutional flow ingestion** (`fpi.nsdl.co.in`, `nselib`, `api.bseindia.com`) across five delivery surfaces.
 
 ---
 
@@ -24,10 +24,10 @@ flowchart LR
         SC["data/latest_snapshot.json (30m Warmup)"]
     end
 
-    subgraph Core["3. Causal & Unsupervised ML Engine"]
+    subgraph Core["3. Skill-Orchestrated Causal & ML Engine"]
         CSMC["causal_smc.py (Bar-Close Non-Repainting SMC)"]
         QML["quant_ml.py (MAD Z-Score, IsolationForest, Displacement)"]
-        SK["Domain Skills (regime.py, sectors.py, exhaustion.py)"]
+        SK["Deterministic Domain Skills (.agents/skills/)"]
         ENG["engine.py (run_radar Orchestrator)"]
     end
 
@@ -57,69 +57,108 @@ flowchart LR
 
 ---
 
-## Methodological & Mathematical Foundations
+## Applied AI Research Focus
 
-### 1. Formal Causal Bar-Close Temporal Invariance (`arthapulse/causal_smc.py`)
-Standard Smart Money Concepts libraries rely on centered rolling extrema (`.shift(-L)`), which retroactively repaint past swings, structure breaks, and order blocks when future candles arrive. `causal_smc.py` enforces strict **non-anticipative bar-close confirmation**:
+ArthaPulse serves as an applied research testbed for **reliable, non-repainting quantitative intelligence** in non-stationary financial markets:
 
-- **Causal Swing Pivots (`_causal_swings`):** A pivot at bar $t$ depends strictly on $[t - L, t + L]$ ($L = 5$ daily, $L = 4$ intraday) and becomes observable only at confirmation index $c_{\text{swing}}(t) = t + L$. Polarity alternation is resolved strictly left-to-right so no bar $k > c_{\text{swing}}(t)$ can alter an earlier confirmed pivot.
-- **Fair Value Gaps (FVG):** A 3-candle imbalance $[t-1, t, t+1]$ is confirmed at $c_{\text{fvg}}(t) = t + 1$; mitigation is tracked strictly forward ($m > c_{\text{fvg}}(t)$).
-- **BOS / CHoCH:** A break at candle $b$ against swing $s$ is confirmed at $c_{\text{bos}} = \max(b, c_{\text{swing}}(s))$ with $c_{\text{bos}} < T$.
-- **Prefix Equivalence Invariant (tested in `tests/test_causal_smc.py`):** For any prefix truncation $k < T$ of an OHLCV series $X_{1:T}$,
-  $$\mathcal{E}\big(X_{1:k}\big) = \big\{ e \in \mathcal{E}(X_{1:T}) : c(e) < k \big\}$$
-  guaranteeing zero look-ahead bias on historical structure detection.
-
-*(Reporting-lag hygiene: post-close NSE bhavcopy `DELIV_PER` and NSDL FPI figures are treated as contextual institutional overlays on intraday views rather than contemporaneous T+0 intraday signals.)*
-
-### 2. Robust Statistics & Cross-Sectional Unsupervised ML (`arthapulse/quant_ml.py`)
-
-- **Prior-Window Robust MAD Volume Z-Score (`compute_mad_volume_zscore`):**  
-  Computed strictly against the trailing $W=60$ **prior** sessions $V_{t-W:t-1}$ (excluding the current bar $V_t$ to prevent self-masking):
-  $$\text{MAD}_t = \operatorname{median}\!\left(\left|V_{t-W:t-1} - \tilde{V}_{t-W:t-1}\right|\right), \quad \sigma_{\text{rob},t} = \max\!\left(1.4826 \cdot \text{MAD}_t,\; 0.15\,\tilde{V}_{t-W:t-1},\; 1.0\right)$$
-  $$Z_{\text{MAD},t} = \operatorname{clip}\!\left(\frac{V_t - \tilde{V}_{t-W:t-1}}{\sigma_{\text{rob},t}},\; -4.0,\; 12.0\right)$$
-
-- **6-D Cross-Sectional `IsolationForest` (`extract_anomaly_features`, `score_isolation_forest`):**  
-  Each instrument in the active universe is represented by a 6-dimensional microstructure/flow vector:
-  $$\mathbf{x}_i = \left[\, z_{|r|,i},\;\; Z_{\text{MAD},i},\;\; \frac{H_i - L_i}{\text{ATR}_{14,i}},\;\; \text{CLV}_i,\;\; \frac{|O_i - C_{i-1}|}{\text{ATR}_{14,i}},\;\; \frac{\Delta\text{Deliv\%}_i}{10} \,\right]$$
-  where $\text{CLV}_i = \frac{2C_i - H_i - L_i}{H_i - L_i} \in [-1, 1]$ is the Close Location Value. `IsolationForest(n_estimators=120, contamination=0.14, random_state=42)` scores the cross-section and min-max normalizes $-\text{decision\_function}(\mathbf{X})$ onto $[0, 100]$.
-
-- **ATR-Normalized Displacement Curve (`compute_displacement_curve`):**  
-  Produces the signed trajectory around a $0$ equilibrium baseline:
-  $$D_t = \operatorname{clip}\!\left(\frac{C_t - \text{EMA}_{20,t}}{\text{ATR}_{14,t}} \sqrt{\operatorname{clip}\!\left(\frac{V_t}{\operatorname{median}_{20}(V)},\; 0.5,\; 2.5\right)},\; -4.5,\; 4.5\right)$$
-
-### 3. Skill-Orchestrated Domain Modules (`.agents/skills/`)
-`quant_ml.py` and `institutional_feeds.py` orchestrate modular quantitative skills:
-- `market-regime` (`regime.py`): NIFTY/BANKNIFTY distribution-day clusters, ETF volume proxy (`NIFTYBEES`/`BANKBEES`), follow-through day state, India VIX adjustment, and exposure ceiling.
-- `sector-rotation` (`sectors.py`): 21 NSE sectors/themes RRG (`RS-Ratio`, `RS-Momentum`, quadrant classification, cyclical-vs-defensive tilt, constituent breadth).
-- `exhaustion-reversal` (`exhaustion.py`): Climax blow-off scoring ($0\text{–}100$) and reversal confirmation alerts.
-- `fii-dii-flows`, `technical-analysis`, `indian-market-structure`, `momentum-scanner`, `breakout-planner`, `broker-integration` (Phase 2 Read-Only MCP blueprint).
+- **Tool-Augmented / Neuro-Symbolic Agent Decoupling:** Separates agentic orchestration (`.agents/skills/`) from deterministic numerical execution in Python via structured JSON contracts (`--json`), eliminating LLM arithmetic hallucination.
+- **Zero-Look-Ahead Non-Anticipative Structure Inference:** Enforces strict bar-close confirmation (`causal_smc.py`) across swing pivots, Fair Value Gaps (FVG), Break of Structure (`BOS`), Change of Character (`CHoCH`), Order Blocks (`OB`), and Liquidity Pools so historical zones never repaint retroactively.
+- **Unsupervised Microstructure Anomaly Detection:** Models abnormal institutional accumulation/distribution without supervised label leakage using a 6-D microstructure feature vector scored by cross-sectional `IsolationForest` and prior-window non-parametric MAD Z-scores (`quant_ml.py`).
 
 ---
 
-## Key Dashboard Capabilities (Phase 1)
+## Data Science & AI/ML Architecture
 
-- **Multi-Asset & Multi-Timeframe Controls:** `Equity Cash`, `Futures`, `Options`, `Commodities` across `NIFTY 50`, `NIFTY Next 50`, `NIFTY 100`, `Top F&O Liquid 150`, and `1D` / `1H` / `15m` / `5m`, with synchronized `Manual` (hold-off until `Apply & Refresh`) and `Auto` refresh modes.
-- **Macro Tape & Institutional Strip:** `NIFTY`, `BANKNIFTY`, and `SENSEX` cards with inline green-over-red displacement histograms, causal `CHoCH`/`BOS`, Market Regime risk score, `India VIX`, NSDL FPI Cash & Derivatives, Participant-wise F&O OI (`FII Index Futures Long %`), Bulk/Block Deals, and F&O Ban alerts.
-- **Signature Flow Radar Centerpiece:** Lagging vs. Leading Sector Dot-Cluster Strip, full-height green-over-red displacement waves with 3-way synchronized hover highlighting (wave + dot + spine bar/Bezier cable + card), traveling `0`-baseline pulse, dense tapered spine waterfall, and 4-column ranked Bullish/Bearish cards.
-- **Interactive Drill-Down Modal:** TradingView Lightweight Charts (with zero-dependency HTML5 Canvas fallback), `15m`/`1H`/`1D` lazy live switching, toggleable causal `Order block`, `Fair value gaps`, `Structure`, `Liquidity`, `VWAP`, `Volume Delta`, `PDH`/`PDL`, `ORH`/`ORL`, and a 4-section analytical sidebar.
+### 1. Zero-Look-Ahead Causal Market Structure (`arthapulse/causal_smc.py`)
+
+Standard Smart Money Concepts (SMC) implementations rely on centered rolling extrema (`.shift(-L)`), which retroactively repaint past swings and structure breaks when future candles arrive. `causal_smc.py` enforces strict **bar-close temporal invariance**:
+
+- **Causal Swing Detection (`_causal_swings`):** A pivot at bar $t$ depends solely on $[t - L, t + L]$ ($L = 5$ daily, $L = 4$ intraday) and becomes observable only at confirmation index $c_{\text{swing}}(t) = t + L$. Polarity alternation is resolved strictly left-to-right so no bar $k > c_{\text{swing}}(t)$ can alter an earlier confirmed pivot.
+- **Confirmed Structural Events:** FVGs confirm at $c_{\text{fvg}}(t) = t + 1$ with strictly forward mitigation ($m > c_{\text{fvg}}(t)$); `BOS` / `CHoCH` breaks at candle $b$ against swing $s$ confirm at $c_{\text{bos}} = \max(b, c_{\text{swing}}(s)) < T$; Order Blocks (`OB`) activate strictly after their triggering break bar closes; Liquidity Pools are built only from confirmed swings and swept forward.
+- **Prefix Equivalence Invariant (verified in `tests/test_causal_smc.py`):** For any prefix truncation $k < T$ of an OHLCV series $X_{1:T}$,
+  $$\mathcal{E}\big(X_{1:k}\big) = \big\{ e \in \mathcal{E}(X_{1:T}) : c(e) < k \big\}$$
+- **Intraday & Order-Flow Microstructure:** Computes session/rolling `VWAP`, signed `Volume Delta` ($\text{CLV} \times V_t$), `PDH/PDL` & `ORH/ORL` reference levels, and normalized percentage distances (`ST/OB/FVG/LIQ`).
+
+### 2. Unsupervised Cross-Sectional Anomaly Detection (`arthapulse/quant_ml.py`)
+
+To surface abnormal institutional participation without supervised label leakage, `extract_anomaly_features` builds a **6-dimensional microstructure feature vector** $\mathbf{x}_i \in \mathbb{R}^6$ per constituent and fits a cross-sectional `scikit-learn` **`IsolationForest`** (`n_estimators=120, contamination=0.14, random_state=42`):
+
+$$\mathbf{x}_i = \left[\, z_{|r|,i},\;\; Z_{\text{MAD},i},\;\; \frac{H_i - L_i}{\text{ATR}_{14,i}},\;\; \text{CLV}_i,\;\; \frac{|O_i - C_{i-1}|}{\text{ATR}_{14,i}},\;\; \frac{\Delta\text{Deliv\%}_i}{10} \,\right]$$
+
+1. `abs_ret_z`: Volatility-normalized absolute return ($|r_t| / \max(\sigma_{30}, 0.004)$, capped at $8.0$).
+2. `mad_vol_z`: Prior-window Robust MAD Volume Z-Score.
+3. `range_atr`: Intrabar high-low range normalized by 14-bar ATR (capped at $5.0$).
+4. `clv`: Close Location Value $\frac{2C_t - H_t - L_t}{H_t - L_t} \in [-1, 1]$.
+5. `gap_atr`: Overnight opening gap $|O_t - C_{t-1}|$ normalized by ATR (capped at $5.0$).
+6. `delivery_delta`: Day-over-day change in NSE delivery percentage (scaled by $10$).
+
+- **Output:** Min-max normalized `0–100` `anomaly_score` from $-\text{decision\_function}(\mathbf{X})$ and `is_anomaly` flag (with a deterministic MAD Z-score fallback when universe size $N < 6$).
+
+### 3. Robust Non-Parametric Statistics & Exhaustion Modeling
+
+- **Prior-Window Robust MAD Volume Z-Score (`compute_mad_volume_zscore`):**  
+  Computed strictly from the trailing $W=60$ **prior** sessions $V_{t-W:t-1}$ (excluding the current bar $V_t$ to prevent self-masking):
+  $$\text{MAD}_t = \operatorname{median}\!\left(\left|V_{t-W:t-1} - \tilde{V}_{t-W:t-1}\right|\right), \quad \sigma_{\text{rob},t} = \max\!\left(1.4826 \cdot \text{MAD}_t,\; 0.15\,\tilde{V}_{t-W:t-1},\; 1.0\right)$$
+  $$Z_{\text{MAD},t} = \operatorname{clip}\!\left(\frac{V_t - \tilde{V}_{t-W:t-1}}{\sigma_{\text{rob},t}},\; -4.0,\; 12.0\right)$$
+- **ATR-Normalized Displacement Curves (`compute_displacement_curve`):** Computes volume-weighted signed displacement around a $0$ equilibrium baseline alongside a 12-bar directional dot matrix (`+1 / 0 / -1`):
+  $$D_t = \operatorname{clip}\!\left(\frac{C_t - \text{EMA}_{20,t}}{\text{ATR}_{14,t}} \sqrt{\operatorname{clip}\!\left(\frac{V_t}{\operatorname{median}_{20}(V)},\; 0.5,\; 2.5\right)},\; -4.5,\; 4.5\right)$$
+- **Climax & Exhaustion Scoring:** Integrates `.agents/skills/exhaustion-reversal/scripts/exhaustion.py` to compute a `0–100` parabolic climax score and stage (`not extended`, `EXTENDED`, `climax`, `reversal confirmed`).
+
+### 4. Macro Regime State-Machine & Modular Agent Skills (`.agents/skills/`)
+
+- **Macro Regime Engine (`market-regime/scripts/regime.py`):** Evaluates `NIFTY`, `BANKNIFTY`, and `SENSEX` (with ETF volume proxies `NIFTYBEES.NS` / `BANKBEES.NS` and live `India VIX`) to classify market regimes (`Confirmed uptrend`, `Uptrend under pressure`, `Rally attempt`, `Correction`) with a `0–100` risk score, exposure ceiling %, and max new positions.
+- **21-Sector RRG Engine (`sector-rotation/scripts/sectors.py`):** Computes weekly `RS-Ratio`, `RS-Momentum`, RRG quadrant transitions, cyclical-vs-defensive tilt, and member breadth across all 21 NSE sectors/themes.
+- **Skill-Driven Decoupling:** Domain modules (`breakout-planner`, `exhaustion-reversal`, `fii-dii-flows`, `indian-market-structure`, `market-regime`, `momentum-scanner`, `sector-rotation`, `technical-analysis`, `broker-integration`) execute deterministically in Python rather than inside LLM context.
+
+---
+
+## Technical Specifications & Data Hygiene
+
+| Dimension | Implementation / Design Choice | Why It Matters in Production |
+| --- | --- | --- |
+| **Zero Look-Ahead Bias** | Bar-close confirmation wrapper (`_causal_swings`, confirmed FVG/BOS/OB) | Prevents future-bar repainting and overstated signal quality |
+| **Corporate-Action Hygiene** | `auto_adjust=True` historical OHLCV (`data_loader.py`) + BSE corporate-action awareness | Prevents artificial structural breaks on splits and bonuses |
+| **Non-Parametric Outliers** | Prior-window 60-bar MAD Volume Z-score + cross-sectional `IsolationForest` | Captures multi-dimensional flow anomalies under heavy-tailed equity volume |
+| **Automated Institutional Feeds** | NSDL FPI, `nselib` OI/delivery/bulk deals, BSE actions cached to `data/institutional_cache.json` | Eliminates manual CSV uploads with graceful offline/rate-limit fallback |
+| **Multi-Surface Delivery** | Static CLI (`generate_dashboard.py`), Starlette/Uvicorn (`live_dashboard_server.py`), Streamlit (`streamlit_app.py`), Jupyter (`arthapulse_lab.ipynb`), GitHub Actions (`deploy.yml`) | One `RadarSnapshot` engine (`engine.py`) powers research, local live server, and cloud deployments |
+| **Empirical Caveats** | Uses public `yfinance` feeds + current index constituents; post-close `DELIV_PER`/FPI feeds act as contextual overlays on intraday views | Built for EOD/intraday swing intelligence rather than tick-level execution; multi-year backtests should adjust for survivorship bias and reporting-lag alignment |
 
 ---
 
 ## Reproducible Unit Tests & CI
 
 Deterministic, offline-safe unit tests live in [`tests/`](tests/):
-- [`tests/test_causal_smc.py`](tests/test_causal_smc.py): Prefix equivalence proving zero look-ahead bias (`_causal_swings`, `BOS`/`CHoCH`, `FVG`), boundary safety, and VWAP/Volume Delta validity.
-- [`tests/test_quant_ml.py`](tests/test_quant_ml.py): Self-bar exclusion & outlier resistance in `compute_mad_volume_zscore`, 6-D feature extraction, `IsolationForest` shock detection, and displacement polarity.
-- [`tests/test_universes_and_renderer.py`](tests/test_universes_and_renderer.py): Multi-asset universe resolution and HTML renderer structural/hygiene assertions.
+- [`tests/test_causal_smc.py`](tests/test_causal_smc.py): Proves prefix equivalence (`_causal_swings`, `BOS`/`CHoCH`, `FVG`), short-series boundary safety, and `VWAP`/Volume Delta validity.
+- [`tests/test_quant_ml.py`](tests/test_quant_ml.py): Verifies self-bar exclusion & outlier resistance in `compute_mad_volume_zscore`, 6-D feature extraction, cross-sectional `IsolationForest` shock detection, and displacement polarity.
+- [`tests/test_universes_and_renderer.py`](tests/test_universes_and_renderer.py): Verifies multi-asset offline `resolve_universe` and `render_dashboard_html` structural & hygiene assertions.
 
-Every push to `main` and every 15-minute NSE market-hours run in [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) executes `python -m unittest discover -s tests -v` before building and deploying GitHub Pages.
+Every push to `main` and every 15-minute NSE market-hours run in [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) executes `python -m unittest discover -s tests -v` before generating and deploying GitHub Pages.
+
+---
+
+## Tech Stack
+
+- **Core & Machine Learning:** Python 3.11+, `pandas`, `numpy`, `scikit-learn` (`IsolationForest`), `smartmoneyconcepts` (causal bar-close wrapper)
+- **Market & Institutional Feeds:** `yfinance`, `nselib`, `bseindia`, `requests`, `BeautifulSoup4`, `lxml`
+- **Agentic & Quantitative Architecture:** Modular Deterministic Skills (`.agents/skills/`), `causal_smc.py`, `quant_ml.py`, `engine.py`
+- **Visualization & Interfaces:** Starlette + Uvicorn, `Streamlit`, TradingView Lightweight Charts (with HTML5 Canvas fallback), Jupyter Notebook (`arthapulse_lab.ipynb`)
+- **Deployment & CI/CD:** GitHub Actions, GitHub Pages, Streamlit Community Cloud
+
+---
+
+## Key Capabilities
+
+- **Multi-Asset & Multi-Timeframe Controls:** `Equity Cash` *(default)*, `Futures`, `Options`, `Commodities` across `NIFTY 50`, `NIFTY Next 50`, `NIFTY 100`, and `Top F&O Liquid 150` (`1D`, `1H`, `15m`, `5m`), with synchronized `Manual` (hold-off until `Apply & Refresh`) and `Auto` refresh modes.
+- **21-Sector RRG & Breadth Heatmap:** All 21 NSE sectors/themes (`BANK`, `PVTBANK`, `PSUBANK`, `FINSERV`, `IT`, `AUTO`, `PHARMA`, `HEALTHCARE`, `FMCG`, `METAL`, `REALTY`, `ENERGY`, `OILGAS`, `INFRA`, `PSE`, `CPSE`, `DEFENCE`, `CAPMKT`, `CONSUMPTION`, `MNC`, `MEDIA`) with RRG quadrant, breadth %, and click-to-filter support.
+- **Signature Flow Radar & Ranked Signal Cards:** Lagging vs. Leading Sector Dot-Cluster Strip, ATR-normalized green-over-red displacement curves with 3-way synchronized hover highlighting (wave + spine bar/Bezier cable + card), traveling `0`-baseline pulse, dense tapered spine waterfall, and 4-column ranked Bullish/Bearish cards (`01..12`).
+- **Interactive Drill-Down Chart Modal:** TradingView Lightweight Charts (with zero-dependency HTML5 Canvas fallback), `15m`/`1H`/`1D` lazy live switching, and toggleable `Order Block`, `FVG`, `Structure`, `Liquidity`, `VWAP`, `Volume Delta`, `PDH/PDL`, and `ORH/ORL` overlays with a 4-section sidebar.
 
 ---
 
 ## Project Structure
 
 ```text
-arthapulse/
+ArthaPulse-agentic-quant-causal-engine/
 ├── arthapulse/
 │   ├── __init__.py
 │   ├── config.py                # Asset classes, universes, 21-sector taxonomy
@@ -131,10 +170,10 @@ arthapulse/
 │   ├── engine.py                # Core RadarSnapshot orchestrator
 │   └── renderer.py              # Self-contained HTML/Canvas/SVG + Lightweight Charts renderer
 ├── tests/                       # Deterministic unit tests (causal invariance, ML, renderer)
-├── .agents/skills/              # Modular domain-skill scripts & references
+├── .agents/skills/              # Modular deterministic domain skills
 ├── .streamlit/config.toml       # Dark theme configuration for Streamlit Community Cloud
 ├── .github/workflows/deploy.yml # CI unit tests + 15-min NSE market-hours GitHub Pages deploy
-├── generate_dashboard.py        # CLI static dashboard generator (dashboard.html)
+├── generate_dashboard.py        # CLI static HTML generator
 ├── live_dashboard_server.py     # Local Starlette + Uvicorn live interactive server (:5678)
 ├── streamlit_app.py             # Streamlit Community Cloud entrypoint
 ├── arthapulse_lab.ipynb         # Interactive Jupyter Notebook (india-market kernel)
@@ -143,9 +182,17 @@ arthapulse/
 
 ---
 
-## Running Locally (Windows PowerShell 5.1)
+## Running Locally
 
-Run all commands in **Windows PowerShell** (or **Anaconda PowerShell Prompt**) from `D:\CV\DSAIML\Projects\arthapulse` using the `india-market` Conda environment (`C:\Users\CV\miniconda3\envs\india-market\python.exe`).
+Clone the repository and install dependencies in your Python / Conda environment (`Python 3.11+` recommended):
+
+```bash
+git clone https://github.com/Chau-V/ArthaPulse-agentic-quant-causal-engine.git
+cd ArthaPulse-agentic-quant-causal-engine
+pip install -r requirements.txt
+```
+
+On **Windows PowerShell**, navigate to `D:\CV\DSAIML\Projects\arthapulse` and enforce UTF-8 before running:
 
 ```powershell
 Set-Location D:\CV\DSAIML\Projects\arthapulse
@@ -153,36 +200,30 @@ $env:PYTHONUTF8 = "1"
 $env:PYTHONIOENCODING = "utf-8"
 ```
 
-### 1. Run Reproducible Unit Tests
-```powershell
-C:\Users\CV\miniconda3\envs\india-market\python.exe -m unittest discover -s tests -v
-```
-
-### 2. Run Local Live Interactive Server
-```powershell
-C:\Users\CV\miniconda3\envs\india-market\python.exe live_dashboard_server.py --host 127.0.0.1 --port 5678
-```
-Open `http://127.0.0.1:5678` in your browser for live dropdown switching, Manual/Auto refresh, and on-demand `15m`/`1H`/`1D` drill-down charts.
-
-### 3. Generate Standalone CLI Report (`dashboard.html`)
-```powershell
-C:\Users\CV\miniconda3\envs\india-market\python.exe generate_dashboard.py --asset-class "Equity Cash" --universe "NIFTY 50" --timeframe "1D" --out dashboard.html
-```
-
-### 4. Run Streamlit App or Jupyter Lab
-```powershell
-C:\Users\CV\miniconda3\envs\india-market\python.exe -m streamlit run streamlit_app.py
-```
-```powershell
-C:\Users\CV\miniconda3\envs\india-market\python.exe -m jupyter lab arthapulse_lab.ipynb
-```
+1. **Run Reproducible Unit Tests:**
+   ```powershell
+   python -m unittest discover -s tests -v
+   ```
+2. **Run Local Live Interactive Server (`http://127.0.0.1:5678`):**
+   ```powershell
+   python live_dashboard_server.py --host 127.0.0.1 --port 5678
+   ```
+3. **Generate Standalone CLI Report (`dashboard.html`):**
+   ```powershell
+   python generate_dashboard.py --asset-class "Equity Cash" --universe "NIFTY 50" --timeframe "1D" --out dashboard.html
+   ```
+4. **Run Streamlit App or Jupyter Lab:**
+   ```powershell
+   streamlit run streamlit_app.py
+   ```
+   ```powershell
+   jupyter lab arthapulse_lab.ipynb
+   ```
 
 ---
 
-## Phase 2 Roadmap (Local Read-Only Broker MCP)
+## Phase 2 Roadmap (Local Read-Only Kite MCP)
 
-Phase 2 integrates locally with a strictly read-only Zerodha Kite MCP configuration (zero order/GTT execution tools, never committing API keys or secrets) to unlock live Futures OI & basis, strike-wise Option Chain OI Heatmaps, PCR, Max Pain, and live MCX INR commodity futures.
+Phase 2 connects locally to a strictly read-only Zerodha Kite MCP configuration (zero order/GTT execution tools, never committing API keys or secrets) to unlock live Futures OI & basis, strike-wise Option Chain OI Heatmaps, PCR, Max Pain, and live MCX INR commodity futures.
 
----
-
-_Educational analysis, not investment advice._
+_Educational analysis only — not SEBI-registered investment advice._
