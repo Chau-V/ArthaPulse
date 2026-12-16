@@ -20,8 +20,8 @@ st.set_page_config(
 st.markdown(
     """
     <style>
-      .block-container { padding-top: 0.75rem; padding-bottom: 0.5rem; padding-left: 1rem; padding-right: 1rem; max-width: 100%; }
-      header[data-testid="stHeader"] { background: rgba(5,8,15,0.85); }
+      .block-container, [data-testid="stMainBlockContainer"] { padding-top: 3.1rem !important; padding-bottom: 0.75rem; padding-left: 1rem; padding-right: 1rem; max-width: 100%; }
+      header[data-testid="stHeader"] { background: rgba(5,8,15,0.92); height: 2.75rem; }
     </style>
     """,
     unsafe_allow_html=True,
@@ -65,7 +65,7 @@ with st.sidebar:
         st.rerun()
     st.divider()
     st.info("Phase 2 (Local): Connect Read-Only Kite MCP for live Futures OI/basis, Option Chain OI Heatmap, PCR & MCX.")
-    st.caption("Built by Chau · Educational analysis, not investment advice.")
+    st.caption("Built by Chau · Delayed Market Data · Educational analysis, not investment advice.")
 
 act_asset, act_univ, act_tf = st.session_state.active_params
 snapshot = cached_radar(act_asset, act_univ, act_tf, st.session_state.cache_buster)

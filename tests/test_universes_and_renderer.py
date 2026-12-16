@@ -77,6 +77,10 @@ class TestUniversesAndRenderer(unittest.TestCase):
         self.assertIn("dotClusterCanvas", html)
         self.assertIn("markPendingRefresh", html)
         self.assertIn("Agentic Multi-Asset Quantitative Engine", html)
+        self.assertIn("footerLeft", html)
+        self.assertIn("footerRight", html)
+        self.assertIn(": Built by ", html)
+        self.assertIn("Delayed Market Data", html)
         self.assertNotIn("joshyattridge", html)
         self.assertNotIn("smart-money-concepts", html)
 

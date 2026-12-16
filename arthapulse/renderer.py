@@ -60,17 +60,17 @@ html, body {{
   line-height: 1.4;
   overflow-x: hidden;
 }}
-.shell {{ max-width: 1620px; margin: 0 auto; padding: 12px 16px 26px; }}
+.shell {{ max-width: 1620px; margin: 0 auto; padding: 14px 16px 26px; }}
 
 /* Header */
 .topbar {{
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 10px 14px;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px 14px;
+  padding: 13px 16px;
   background: linear-gradient(180deg, rgba(12,19,32,0.96), rgba(8,12,21,0.96));
   border: 1px solid var(--border); border-radius: 12px;
   box-shadow: 0 10px 30px rgba(0,0,0,0.45);
 }}
-.brand-wrap {{ display: flex; flex-direction: column; gap: 2px; }}
+.brand-wrap {{ display: flex; flex-direction: column; gap: 6px; }}
 .brand-row {{ display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }}
 .logo-dot {{
   width: 10px; height: 10px; border-radius: 50%;
@@ -86,7 +86,7 @@ html, body {{
   background: linear-gradient(90deg, #f8fafc, #34d399, #38bdf8);
   -webkit-background-clip: text; -webkit-text-fill-color: transparent;
 }}
-.brand-sub {{ font-size: 11px; color: var(--muted); }}
+.brand-sub {{ font-size: 11px; color: var(--muted); line-height: 1.45; margin-bottom: 2px; }}
 .pill {{
   display: inline-flex; align-items: center; gap: 5px;
   padding: 2px 8px; border-radius: 999px;
@@ -394,7 +394,13 @@ select:focus, input[type="number"]:focus {{ border-color: var(--cyan); }}
 .sb-sec {{ background: #0d1628; border: 1px solid rgba(148,163,184,0.12); border-radius: 9px; padding: 8px 10px; }}
 .sb-title {{ font-size: 9.5px; font-weight: 800; letter-spacing: 0.08em; color: #38bdf8; text-transform: uppercase; margin-bottom: 4px; }}
 .sb-row {{ display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10.5px; padding: 2px 0; }}
-.footer {{ margin-top: 14px; text-align: center; font-size: 11px; color: var(--muted); }}
+.footer {{
+  margin-top: 16px; padding-top: 10px; border-top: 1px solid rgba(148,163,184,0.12);
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 16px;
+  font-size: 11px; color: var(--muted);
+}}
+.footer-left {{ text-align: left; }}
+.footer-right {{ text-align: right; margin-left: auto; }}
 </style>
 </head>
 <body>
@@ -520,7 +526,10 @@ select:focus, input[type="number"]:focus {{ border-color: var(--cyan); }}
     </div>
   </section>
 
-  <footer class="footer" id="footerNote"></footer>
+  <footer class="footer" id="footerNote">
+    <span class="footer-left" id="footerLeft"></span>
+    <span class="footer-right" id="footerRight"></span>
+  </footer>
 </div>
 
 <div class="tooltip" id="cardTooltip"></div>
@@ -1521,8 +1530,10 @@ function renderInstitutionalTables() {{
     </tr>`).join("") : `<tr><td colspan="5" style="color:var(--muted);">NSDL FPI derivatives table pending refresh.</td></tr>`) + `</tbody>`;
 
   const m = SNAPSHOT.meta;
-  document.getElementById("footerNote").textContent =
-    `${{m.title}} · Built by ${{m.author}} · Phase 1 Automated Radar (${{m.data_source}}) · Educational analysis, not investment advice.`;
+  document.getElementById("footerLeft").textContent =
+    `${{m.title}}: Built by ${{m.author}}`;
+  document.getElementById("footerRight").textContent =
+    "Delayed Market Data · Educational analysis, not investment advice.";
 }}
 
 function showTooltip(ev, encoded) {{
