@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CLI report generator for ArthaPulse static dashboard.html / GitHub Pages."""
+"""Batch CLI inference pipeline for ArthaPulse causal market-structure & ML engine."""
 
 from __future__ import annotations
 
@@ -9,18 +9,21 @@ import os
 import sys
 from pathlib import Path
 
-from arthapulse.config import ASSET_CLASSES, ROOT_DIR, TIMEFRAMES
+from arthapulse.config import ASSET_CLASSES, OUTPUT_DIR, TIMEFRAMES
 from arthapulse.engine import run_radar
 from arthapulse.renderer import write_dashboard_html
 
-REPO_URL = os.environ.get("ARTHAPULSE_REPO_URL", "https://github.com/Chau-V/ArthaPulse-agentic-quant-causal-engine")
+REPO_URL = os.environ.get(
+    "ARTHAPULSE_REPO_URL",
+    "https://github.com/Chau-V/ArthaPulse-agentic-quant-causal-engine",
+)
 
 
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(
-        description="Generate standalone ArthaPulse HTML radar dashboard."
+        description="Run ArthaPulse batch causal market-structure & ML inference pipeline."
     )
     parser.add_argument(
         "--asset-class",
@@ -41,13 +44,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--out",
-        default=str(ROOT_DIR / "dashboard.html"),
-        help="Output HTML path (default: dashboard.html)",
+        default=str(OUTPUT_DIR / "arthapulse_report.html"),
+        help="Output interactive HTML report path (default: output/arthapulse_report.html)",
     )
     parser.add_argument(
         "--json-out",
         default=None,
-        help="Optional path to also write raw snapshot JSON",
+        help="Optional path to also write raw RadarSnapshot JSON",
     )
     parser.add_argument(
         "--no-inst-refresh",
@@ -65,7 +68,7 @@ def main(argv: list[str] | None = None) -> int:
     out_path = write_dashboard_html(snapshot, args.out)
     print(f"Thank you for using ArthaPulse ⭐ Please show your support by giving a star on the GitHub repository: {REPO_URL}")
     print(
-        f"ArthaPulse generated {out_path} | "
+        f"ArthaPulse pipeline output -> {out_path} | "
         f"{snapshot['meta']['asset_class']} · {snapshot['meta']['universe']} · {snapshot['meta']['timeframe']} | "
         f"Scanned={snapshot['counts']['total_scanned']} "
         f"(Bull={snapshot['counts']['bullish_count']}, Bear={snapshot['counts']['bearish_count']})"

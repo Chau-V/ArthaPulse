@@ -1,7 +1,7 @@
 # ArthaPulse — Agentic Causal Market-Structure & Unsupervised ML Engine
 
 **Automated Multi-Asset Quantitative Intelligence, Zero-Look-Ahead Market Structure & Unsupervised Cross-Sectional ML for Equity, Futures, Options & Commodities**  
-*Built by Chau* · [Repository](https://github.com/Chau-V/ArthaPulse-agentic-quant-causal-engine) · [Live Static Dashboard (GitHub Pages)](https://chau-v.github.io/ArthaPulse-agentic-quant-causal-engine/)
+*Built by Chau* · [Repository](https://github.com/Chau-V/ArthaPulse-agentic-quant-causal-engine) · [Live Interactive Web View (GitHub Pages)](https://chau-v.github.io/ArthaPulse-agentic-quant-causal-engine/)
 
 ArthaPulse is an automated, cloud-safe quantitative market intelligence engine for Indian equities, futures proxies, options institutional flow, and commodity benchmarks. Rather than relying on black-box price predictors or repainting technical indicators, ArthaPulse pairs a **strictly causal (zero-look-ahead) market-structure engine** (`causal_smc.py`), **unsupervised cross-sectional anomaly detection** (`IsolationForest` + prior-window Robust MAD Z-scores in `quant_ml.py`), **21-sector Relative Rotation Graphs (RRG)**, and **automated institutional flow ingestion** (`fpi.nsdl.co.in`, `nselib`, `api.bseindia.com`) across five delivery surfaces.
 
@@ -32,8 +32,8 @@ flowchart LR
     end
 
     subgraph Surfaces["4. Delivery Surfaces"]
-        CLI["generate_dashboard.py -> dashboard.html"]
-        SRV["live_dashboard_server.py (Starlette/Uvicorn :5678)"]
+        CLI["run_pipeline.py -> output/arthapulse_report.html"]
+        SRV["serve_engine.py (Starlette/Uvicorn :5678)"]
         ST["streamlit_app.py (Streamlit Cloud)"]
         NB["arthapulse_lab.ipynb (JupyterLab)"]
         GHP["GitHub Actions CI/CD -> GitHub Pages (15m IST)"]
@@ -85,14 +85,15 @@ To surface abnormal institutional participation without supervised label leakage
 
 $$\mathbf{x}_i = \left[\, z_{|r|,i},\;\; Z_{\text{MAD},i},\;\; \frac{H_i - L_i}{\text{ATR}_{14,i}},\;\; \text{CLV}_i,\;\; \frac{|O_i - C_{i-1}|}{\text{ATR}_{14,i}},\;\; \frac{\Delta\text{Deliv\%}_i}{10} \,\right]$$
 
-1. `abs_ret_z`: Volatility-normalized absolute return ($|r_t| / \max(\sigma_{30}, 0.004)$, capped at $8.0$).
-2. `mad_vol_z`: Prior-window Robust MAD Volume Z-Score.
-3. `range_atr`: Intrabar high-low range normalized by 14-bar ATR (capped at $5.0$).
-4. `clv`: Close Location Value $\frac{2C_t - H_t - L_t}{H_t - L_t} \in [-1, 1]$.
-5. `gap_atr`: Overnight opening gap $|O_t - C_{t-1}|$ normalized by ATR (capped at $5.0$).
-6. `delivery_delta`: Day-over-day change in NSE delivery percentage (scaled by $10$).
+- **Feature Vector ($\mathbf{x}_i \in \mathbb{R}^6$):**
+  1. `abs_ret_z`: Volatility-normalized absolute return ($|r_t| / \max(\sigma_{30}, 0.004)$, capped at $8.0$).
+  2. `mad_vol_z`: Prior-window Robust MAD Volume Z-Score.
+  3. `range_atr`: Intrabar high-low range normalized by 14-bar ATR (capped at $5.0$).
+  4. `clv`: Close Location Value $\frac{2C_t - H_t - L_t}{H_t - L_t} \in [-1, 1]$.
+  5. `gap_atr`: Overnight opening gap $|O_t - C_{t-1}|$ normalized by ATR (capped at $5.0$).
+  6. `delivery_delta`: Day-over-day change in NSE delivery percentage (scaled by $10$).
 
-- **Output:** Min-max normalized `0–100` `anomaly_score` from $-\text{decision\_function}(\mathbf{X})$ and `is_anomaly` flag (with a deterministic MAD Z-score fallback when universe size $N < 6$).
+- **Output:** Min-max normalized `0–100` `anomaly_score` from `-decision_function(X)` and `is_anomaly` flag (with a deterministic MAD Z-score fallback when universe size $N < 6$).
 
 ### 3. Robust Non-Parametric Statistics & Exhaustion Modeling
 
@@ -120,7 +121,7 @@ $$\mathbf{x}_i = \left[\, z_{|r|,i},\;\; Z_{\text{MAD},i},\;\; \frac{H_i - L_i}{
 | **Corporate-Action Hygiene** | `auto_adjust=True` historical OHLCV (`data_loader.py`) + BSE corporate-action awareness | Prevents artificial structural breaks on splits and bonuses |
 | **Non-Parametric Outliers** | Prior-window 60-bar MAD Volume Z-score + cross-sectional `IsolationForest` | Captures multi-dimensional flow anomalies under heavy-tailed equity volume |
 | **Automated Institutional Feeds** | NSDL FPI, `nselib` OI/delivery/bulk deals, BSE actions cached to `data/institutional_cache.json` | Eliminates manual CSV uploads with graceful offline/rate-limit fallback |
-| **Multi-Surface Delivery** | Static CLI (`generate_dashboard.py`), Starlette/Uvicorn (`live_dashboard_server.py`), Streamlit (`streamlit_app.py`), Jupyter (`arthapulse_lab.ipynb`), GitHub Actions (`deploy.yml`) | One `RadarSnapshot` engine (`engine.py`) powers research, local live server, and cloud deployments |
+| **Multi-Surface Delivery** | Static Batch Pipeline (`run_pipeline.py`), Starlette/Uvicorn Inference Server (`serve_engine.py`), Streamlit (`streamlit_app.py`), Jupyter (`arthapulse_lab.ipynb`), GitHub Actions (`deploy.yml`) | One `RadarSnapshot` engine (`engine.py`) powers research, local live server, and cloud deployments |
 | **Empirical Caveats** | Uses public `yfinance` feeds + current index constituents; post-close `DELIV_PER`/FPI feeds act as contextual overlays on intraday views | Built for EOD/intraday swing intelligence rather than tick-level execution; multi-year backtests should adjust for survivorship bias and reporting-lag alignment |
 
 ---
@@ -173,8 +174,8 @@ ArthaPulse-agentic-quant-causal-engine/
 ├── .agents/skills/              # Modular deterministic domain skills
 ├── .streamlit/config.toml       # Dark theme configuration for Streamlit Community Cloud
 ├── .github/workflows/deploy.yml # CI unit tests + 15-min NSE market-hours GitHub Pages deploy
-├── generate_dashboard.py        # CLI static HTML generator
-├── live_dashboard_server.py     # Local Starlette + Uvicorn live interactive server (:5678)
+├── run_pipeline.py              # CLI batch causal & ML pipeline -> HTML report
+├── serve_engine.py              # Local Starlette + Uvicorn live inference & API server (:5678)
 ├── streamlit_app.py             # Streamlit Community Cloud entrypoint
 ├── arthapulse_lab.ipynb         # Interactive Jupyter Notebook (india-market kernel)
 └── requirements.txt
@@ -192,10 +193,9 @@ cd ArthaPulse-agentic-quant-causal-engine
 pip install -r requirements.txt
 ```
 
-On **Windows PowerShell**, navigate to `D:\CV\DSAIML\Projects\arthapulse` and enforce UTF-8 before running:
+From the cloned repository root (`cd ArthaPulse-agentic-quant-causal-engine`), on **Windows PowerShell** enforce UTF-8 before running:
 
 ```powershell
-Set-Location D:\CV\DSAIML\Projects\arthapulse
 $env:PYTHONUTF8 = "1"
 $env:PYTHONIOENCODING = "utf-8"
 ```
@@ -204,13 +204,13 @@ $env:PYTHONIOENCODING = "utf-8"
    ```powershell
    python -m unittest discover -s tests -v
    ```
-2. **Run Local Live Interactive Server (`http://127.0.0.1:5678`):**
+2. **Run Local Live Inference & Radar Server (`http://127.0.0.1:5678`):**
    ```powershell
-   python live_dashboard_server.py --host 127.0.0.1 --port 5678
+   python serve_engine.py --host 127.0.0.1 --port 5678
    ```
-3. **Generate Standalone CLI Report (`dashboard.html`):**
+3. **Run Standalone Batch Pipeline (`output/arthapulse_report.html`):**
    ```powershell
-   python generate_dashboard.py --asset-class "Equity Cash" --universe "NIFTY 50" --timeframe "1D" --out dashboard.html
+   python run_pipeline.py --asset-class "Equity Cash" --universe "NIFTY 50" --timeframe "1D" --out output/arthapulse_report.html
    ```
 4. **Run Streamlit App or Jupyter Lab:**
    ```powershell

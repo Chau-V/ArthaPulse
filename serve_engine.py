@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local live interactive server for ArthaPulse (Starlette + Uvicorn)."""
+"""Local live inference & API server for ArthaPulse (Starlette + Uvicorn)."""
 
 from __future__ import annotations
 
@@ -21,7 +21,10 @@ from arthapulse.engine import build_symbol_drilldown, run_radar
 from arthapulse.institutional_feeds import get_institutional_context
 from arthapulse.renderer import render_dashboard_html
 
-REPO_URL = os.environ.get("ARTHAPULSE_REPO_URL", "https://github.com/Chau-V/ArthaPulse-agentic-quant-causal-engine")
+REPO_URL = os.environ.get(
+    "ARTHAPULSE_REPO_URL",
+    "https://github.com/Chau-V/ArthaPulse-agentic-quant-causal-engine",
+)
 
 _SNAPSHOT_CACHE: dict[tuple[str, str, str], tuple[float, dict[str, Any]]] = {}
 _CACHE_TTL_SEC = 180.0
@@ -91,7 +94,19 @@ async def api_snapshot(request) -> JSONResponse:
 
 async def api_drilldown(request) -> JSONResponse:
     symbol = request.query_params.get("symbol", "NIFTY").upper()
-    yf_symbol = "^NSEI" if symbol == "NIFTY" else ("^NSEBANK" if symbol == "BANKNIFTY" else ("^BSESN" if symbol == "SENSEX" else (symbol if "." in symbol or "=" in symbol or "^" in symbol else f"{symbol}.NS")))
+    yf_symbol = (
+        "^NSEI"
+        if symbol == "NIFTY"
+        else (
+            "^NSEBANK"
+            if symbol == "BANKNIFTY"
+            else (
+                "^BSESN"
+                if symbol == "SENSEX"
+                else (symbol if "." in symbol or "=" in symbol or "^" in symbol else f"{symbol}.NS")
+            )
+        )
+    )
     inst_ctx = await asyncio.to_thread(get_institutional_context, False)
     payload = await asyncio.to_thread(
         build_symbol_drilldown,
@@ -121,12 +136,12 @@ app = Starlette(
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    parser = argparse.ArgumentParser(description="Run ArthaPulse local live dashboard server.")
+    parser = argparse.ArgumentParser(description="Run ArthaPulse local live engine & API server.")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=5678)
     args = parser.parse_args()
     print(f"Thank you for using ArthaPulse ⭐ Please show your support by giving a star on the GitHub repository: {REPO_URL}")
-    print(f"ArthaPulse Live Server starting at http://{args.host}:{args.port}")
+    print(f"ArthaPulse Engine Server starting at http://{args.host}:{args.port}")
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
     return 0
 

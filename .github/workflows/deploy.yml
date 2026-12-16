@@ -1,4 +1,4 @@
-name: Deploy ArthaPulse Dashboard to GitHub Pages
+name: Deploy ArthaPulse Engine Report to GitHub Pages
 
 on:
   push:
@@ -43,12 +43,12 @@ jobs:
         run: |
           python -m unittest discover -s tests -v
 
-      - name: Generate ArthaPulse static dashboard
+      - name: Run ArthaPulse batch pipeline
         env:
           PYTHONUTF8: "1"
           PYTHONIOENCODING: "utf-8"
         run: |
-          python generate_dashboard.py --asset-class "Equity Cash" --universe "NIFTY 50" --timeframe "1D" --out _site/index.html
+          python run_pipeline.py --asset-class "Equity Cash" --universe "NIFTY 50" --timeframe "1D" --out _site/index.html
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
