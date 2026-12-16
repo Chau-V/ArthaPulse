@@ -24,7 +24,7 @@ class TestUniversesAndRenderer(unittest.TestCase):
         minimal_snapshot = {
             "meta": {
                 "title": "ArthaPulse",
-                "subtitle": "Live Smart Money, Order-Flow & Institutional Radar Dashboard",
+                "subtitle": "Agentic Multi-Asset Quantitative Engine · Zero-Look-Ahead Causal Market Structure, Unsupervised Anomaly Detection & Institutional Flows",
                 "author": "Chau",
                 "version": "1.0.0-phase1",
                 "asset_class": "Equity Cash",
@@ -76,6 +76,7 @@ class TestUniversesAndRenderer(unittest.TestCase):
         self.assertIn("spineCanvas", html)
         self.assertIn("dotClusterCanvas", html)
         self.assertIn("markPendingRefresh", html)
+        self.assertIn("Agentic Multi-Asset Quantitative Engine", html)
         self.assertNotIn("joshyattridge", html)
         self.assertNotIn("smart-money-concepts", html)
 

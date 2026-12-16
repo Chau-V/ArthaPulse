@@ -11,7 +11,7 @@ from arthapulse.engine import run_radar
 from arthapulse.renderer import render_dashboard_html
 
 st.set_page_config(
-    page_title="ArthaPulse — Smart Money & Institutional Radar",
+    page_title="ArthaPulse — Agentic Multi-Asset Quantitative Engine",
     page_icon="⚡",
     layout="wide",
     initial_sidebar_state="collapsed",

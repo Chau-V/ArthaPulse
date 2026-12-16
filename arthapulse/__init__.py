@@ -1,11 +1,11 @@
-"""ArthaPulse: Live Smart Money, Order-Flow & Institutional Radar Engine."""
+"""ArthaPulse: Agentic Multi-Asset Quantitative Engine."""
 
 from __future__ import annotations
 
 __title__ = "ArthaPulse"
 __subtitle__ = (
-    "Live Smart Money, Order-Flow & Institutional Radar Dashboard "
-    "for Equity, Futures, Options & Commodities"
+    "Agentic Multi-Asset Quantitative Engine · Zero-Look-Ahead Causal Market Structure, "
+    "Unsupervised Anomaly Detection & Institutional Flows"
 )
 __author__ = "Chau"
 __version__ = "1.0.0-phase1"

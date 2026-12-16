@@ -23,7 +23,7 @@ def render_dashboard_html(
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>{title} — Live Smart Money & Institutional Radar</title>
+<title>{title} — Agentic Multi-Asset Quantitative Engine</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -410,7 +410,7 @@ select:focus, input[type="number"]:focus {{ border-color: var(--cyan); }}
         <span class="pill" id="sourceBadge">yfinance + Automated Flows</span>
         <span class="pill" id="sessionBadge">SESSION</span>
       </div>
-      <div class="brand-sub" id="brandSub">Live Smart Money, Order-Flow &amp; Institutional Radar Dashboard for Equity, Futures, Options &amp; Commodities</div>
+      <div class="brand-sub" id="brandSub">Agentic Multi-Asset Quantitative Engine · Zero-Look-Ahead Causal Market Structure, Unsupervised Anomaly Detection &amp; Institutional Flows</div>
     </div>
 
     <div class="controls">

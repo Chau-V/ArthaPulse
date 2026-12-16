@@ -1,6 +1,6 @@
 # ArthaPulse — Agentic Causal Market-Structure & Unsupervised ML Engine
 
-**Automated Multi-Asset Quantitative Intelligence, Zero-Look-Ahead Market Structure & Unsupervised Cross-Sectional ML for Equity, Futures, Options & Commodities**  
+**Agentic Multi-Asset Quantitative Engine · Zero-Look-Ahead Causal Market Structure, Unsupervised Anomaly Detection & Institutional Flows**  
 *Built by Chau* · [Repository](https://github.com/Chau-V/ArthaPulse-agentic-quant-causal-engine) · [Live Interactive Web View (GitHub Pages)](https://chau-v.github.io/ArthaPulse-agentic-quant-causal-engine/)
 
 ArthaPulse is an automated, cloud-safe quantitative market intelligence engine for Indian equities, futures proxies, options institutional flow, and commodity benchmarks. Rather than relying on black-box price predictors or repainting technical indicators, ArthaPulse pairs a **strictly causal (zero-look-ahead) market-structure engine** (`causal_smc.py`), **unsupervised cross-sectional anomaly detection** (`IsolationForest` + prior-window Robust MAD Z-scores in `quant_ml.py`), **21-sector Relative Rotation Graphs (RRG)**, and **automated institutional flow ingestion** (`fpi.nsdl.co.in`, `nselib`, `api.bseindia.com`) across five delivery surfaces.
