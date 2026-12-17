@@ -1,6 +1,7 @@
 # ArthaPulse — Agentic Causal Market-Structure & Unsupervised ML Engine
 
-**Agentic Multi-Asset Quantitative Engine · Zero-Look-Ahead Causal Market Structure, Unsupervised Anomaly Detection & Institutional Flows**  
+**Agentic Multi-Asset Quantitative Engine · Zero-Look-Ahead Causal Market Structure, Unsupervised Anomaly Detection & Institutional Flows**
+
 *Built by Chau* · [Repository](https://github.com/Chau-V/ArthaPulse-agentic-quant-causal-engine) · [Live Interactive Web View (GitHub Pages)](https://chau-v.github.io/ArthaPulse-agentic-quant-causal-engine/)
 
 ArthaPulse is an automated, cloud-safe quantitative market intelligence engine for Indian equities, futures proxies, options institutional flow, and commodity benchmarks. Rather than relying on black-box price predictors or repainting technical indicators, ArthaPulse pairs a **strictly causal (zero-look-ahead) market-structure engine** (`causal_smc.py`), **unsupervised cross-sectional anomaly detection** (`IsolationForest` + prior-window Robust MAD Z-scores in `quant_ml.py`), **21-sector Relative Rotation Graphs (RRG)**, and **automated institutional flow ingestion** (`fpi.nsdl.co.in`, `nselib`, `api.bseindia.com`) across five delivery surfaces.
@@ -74,16 +75,22 @@ ArthaPulse serves as an applied research testbed for **reliable, non-repainting 
 Standard Smart Money Concepts (SMC) implementations rely on centered rolling extrema (`.shift(-L)`), which retroactively repaint past swings and structure breaks when future candles arrive. `causal_smc.py` enforces strict **bar-close temporal invariance**:
 
 - **Causal Swing Detection (`_causal_swings`):** A pivot at bar $t$ depends solely on $[t - L, t + L]$ ($L = 5$ daily, $L = 4$ intraday) and becomes observable only at confirmation index $c_{\text{swing}}(t) = t + L$. Polarity alternation is resolved strictly left-to-right so no bar $k > c_{\text{swing}}(t)$ can alter an earlier confirmed pivot.
-- **Confirmed Structural Events:** FVGs confirm at $c_{\text{fvg}}(t) = t + 1$ with strictly forward mitigation ($m > c_{\text{fvg}}(t)$); `BOS` / `CHoCH` breaks at candle $b$ against swing $s$ confirm at $c_{\text{bos}} = \max(b, c_{\text{swing}}(s)) < T$; Order Blocks (`OB`) activate strictly after their triggering break bar closes; Liquidity Pools are built only from confirmed swings and swept forward.
-- **Prefix Equivalence Invariant (verified in `tests/test_causal_smc.py`):** For any prefix truncation $k < T$ of an OHLCV series $X_{1:T}$,
-  $$\mathcal{E}\big(X_{1:k}\big) = \big\{ e \in \mathcal{E}(X_{1:T}) : c(e) < k \big\}$$
+- **Confirmed Structural Events:** FVGs confirm at $c_{\text{fvg}}(t) = t + 1$ with strictly forward mitigation where $m > c_{\text{fvg}}(t)$; `BOS` / `CHoCH` breaks at candle $b$ against swing $s$ confirm at $c_{\text{bos}} = \max(b, c_{\text{swing}}(s)) < T$; Order Blocks (`OB`) activate strictly after their triggering break bar closes; Liquidity Pools are built only from confirmed swings and swept forward.
+- **Prefix Equivalence Invariant (verified in `tests/test_causal_smc.py`):** For any prefix truncation $k < T$ of an OHLCV series $X_{1:T}$:
+
+  ```math
+  \mathcal{E}(X_{1:k}) = \{ e \in \mathcal{E}(X_{1:T}) : c(e) < k \}
+  ```
+
 - **Intraday & Order-Flow Microstructure:** Computes session/rolling `VWAP`, signed `Volume Delta` ($\text{CLV} \times V_t$), `PDH/PDL` & `ORH/ORL` reference levels, and normalized percentage distances (`ST/OB/FVG/LIQ`).
 
 ### 2. Unsupervised Cross-Sectional Anomaly Detection (`arthapulse/quant_ml.py`)
 
 To surface abnormal institutional participation without supervised label leakage, `extract_anomaly_features` builds a **6-dimensional microstructure feature vector** $\mathbf{x}_i \in \mathbb{R}^6$ per constituent and fits a cross-sectional `scikit-learn` **`IsolationForest`** (`n_estimators=120, contamination=0.14, random_state=42`):
 
-$$\mathbf{x}_i = \left[\, z_{|r|,i},\;\; Z_{\text{MAD},i},\;\; \frac{H_i - L_i}{\text{ATR}_{14,i}},\;\; \text{CLV}_i,\;\; \frac{|O_i - C_{i-1}|}{\text{ATR}_{14,i}},\;\; \frac{\Delta\text{Deliv\%}_i}{10} \,\right]$$
+```math
+\mathbf{x}_i = \left[\, z_{|r|,i},\;\; Z_{\text{MAD},i},\;\; \frac{H_i - L_i}{\text{ATR}_{14,i}},\;\; \text{CLV}_i,\;\; \frac{|O_i - C_{i-1}|}{\text{ATR}_{14,i}},\;\; \frac{\Delta\text{Deliv\%}_i}{10} \,\right]
+```
 
 - **Feature Vector ($\mathbf{x}_i \in \mathbb{R}^6$):**
   1. `abs_ret_z`: Volatility-normalized absolute return ($|r_t| / \max(\sigma_{30}, 0.004)$, capped at $8.0$).
@@ -99,10 +106,20 @@ $$\mathbf{x}_i = \left[\, z_{|r|,i},\;\; Z_{\text{MAD},i},\;\; \frac{H_i - L_i}{
 
 - **Prior-Window Robust MAD Volume Z-Score (`compute_mad_volume_zscore`):**  
   Computed strictly from the trailing $W=60$ **prior** sessions $V_{t-W:t-1}$ (excluding the current bar $V_t$ to prevent self-masking):
-  $$\text{MAD}_t = \operatorname{median}\!\left(\left|V_{t-W:t-1} - \tilde{V}_{t-W:t-1}\right|\right), \quad \sigma_{\text{rob},t} = \max\!\left(1.4826 \cdot \text{MAD}_t,\; 0.15\,\tilde{V}_{t-W:t-1},\; 1.0\right)$$
-  $$Z_{\text{MAD},t} = \operatorname{clip}\!\left(\frac{V_t - \tilde{V}_{t-W:t-1}}{\sigma_{\text{rob},t}},\; -4.0,\; 12.0\right)$$
+
+  ```math
+  \text{MAD}_t = \operatorname{median}\left(\left|V_{t-W:t-1} - \tilde{V}_{t-W:t-1}\right|\right), \quad \sigma_{\text{rob},t} = \max\left(1.4826 \cdot \text{MAD}_t,\; 0.15\,\tilde{V}_{t-W:t-1},\; 1.0\right)
+  ```
+
+  ```math
+  Z_{\text{MAD},t} = \operatorname{clip}\left(\frac{V_t - \tilde{V}_{t-W:t-1}}{\sigma_{\text{rob},t}},\; -4.0,\; 12.0\right)
+  ```
+
 - **ATR-Normalized Displacement Curves (`compute_displacement_curve`):** Computes volume-weighted signed displacement around a $0$ equilibrium baseline alongside a 12-bar directional dot matrix (`+1 / 0 / -1`):
-  $$D_t = \operatorname{clip}\!\left(\frac{C_t - \text{EMA}_{20,t}}{\text{ATR}_{14,t}} \sqrt{\operatorname{clip}\!\left(\frac{V_t}{\operatorname{median}_{20}(V)},\; 0.5,\; 2.5\right)},\; -4.5,\; 4.5\right)$$
+
+  ```math
+  D_t = \operatorname{clip}\left(\frac{C_t - \text{EMA}_{20,t}}{\text{ATR}_{14,t}} \sqrt{\operatorname{clip}\left(\frac{V_t}{\operatorname{median}_{20}(V)},\; 0.5,\; 2.5\right)},\; -4.5,\; 4.5\right)
+  ```
 - **Climax & Exhaustion Scoring:** Integrates `.agents/skills/exhaustion-reversal/scripts/exhaustion.py` to compute a `0–100` parabolic climax score and stage (`not extended`, `EXTENDED`, `climax`, `reversal confirmed`).
 
 ### 4. Macro Regime State-Machine & Modular Agent Skills (`.agents/skills/`)
@@ -222,8 +239,13 @@ $env:PYTHONIOENCODING = "utf-8"
 
 ---
 
-## Phase 2 Roadmap (Local Read-Only Kite MCP)
+## Phase 2 Research Roadmap (Agentic MCP & Derivatives Microstructure)
 
-Phase 2 connects locally to a strictly read-only Zerodha Kite MCP configuration (zero order/GTT execution tools, never committing API keys or secrets) to unlock live Futures OI & basis, strike-wise Option Chain OI Heatmaps, PCR, Max Pain, and live MCX INR commodity futures.
+Phase 2 extends ArthaPulse into **agentic Model Context Protocol (MCP) tool-use** and higher-dimensional **derivatives & cross-asset microstructure modeling**:
+
+- **Agentic Tool-Grounded Inference via MCP:** Integrate live broker MCP telemetry (e.g., Zerodha Kite MCP) as deterministic observation tools so agentic reasoning workflows ground liquidity, volatility, and regime diagnostics in streaming market state without numeric hallucination.
+- **Implied Volatility Surface & Option-Chain Tensor Features:** Expand the 6-D unsupervised `IsolationForest` feature space with strike-wise open-interest gradients, put-call skew, implied-volatility term structure, and gamma-exposure concentration metrics for non-stationary regime-shift detection.
+- **Cross-Asset Basis & Carry Modeling:** Extend causal structure and anomaly scoring to live index/equity futures basis dynamics, term-structure roll yield, and INR-denominated commodity futures (`MCX`) cross-correlations.
+- **Empirical Validation & Leakage-Free Backtesting:** Benchmark causal vs. non-causal feature pipelines under realistic reporting lags, survivorship-adjusted constituent histories, and multi-horizon out-of-sample walk-forward evaluation.
 
 _Educational analysis only — not SEBI-registered investment advice._
