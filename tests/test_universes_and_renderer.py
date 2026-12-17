@@ -76,6 +76,8 @@ class TestUniversesAndRenderer(unittest.TestCase):
         self.assertIn("spineCanvas", html)
         self.assertIn("dotClusterCanvas", html)
         self.assertIn("markPendingRefresh", html)
+        self.assertIn("Apply &amp; Refresh", html)
+        self.assertNotIn("Refresh Now", html)
         self.assertIn("Agentic Multi-Asset Quantitative Engine", html)
         self.assertIn("footerLeft", html)
         self.assertIn("footerRight", html)

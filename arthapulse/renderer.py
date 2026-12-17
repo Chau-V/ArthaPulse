@@ -61,19 +61,38 @@ html, body {{
   overflow-x: hidden;
 }}
 .shell {{ max-width: 1620px; margin: 0 auto; padding: 14px 16px 26px; }}
+body.embed-mode .shell {{ padding-top: 2px; padding-bottom: 12px; }}
 
 /* Header */
 .topbar {{
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px 14px;
-  padding: 13px 16px;
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 14px 18px;
   background: linear-gradient(180deg, rgba(12,19,32,0.96), rgba(8,12,21,0.96));
   border: 1px solid var(--border); border-radius: 12px;
   box-shadow: 0 10px 30px rgba(0,0,0,0.45);
 }}
-.brand-wrap {{ display: flex; flex-direction: column; gap: 6px; }}
-.brand-row {{ display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }}
+.topbar-head {{
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 10px 18px; width: 100%;
+}}
+.brand-row {{ display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }}
+.status-pills {{
+  display: flex; align-items: center; justify-content: flex-end;
+  gap: 9px; flex-wrap: wrap; margin-left: auto;
+}}
+.status-pills .pill {{
+  padding: 5px 12px;
+  font-size: 11px;
+}}
+.topbar-controls {{
+  display: flex; align-items: flex-end; justify-content: space-between;
+  flex-wrap: wrap; gap: 10px 14px; width: 100%;
+  padding-top: 11px; border-top: 1px solid rgba(148,163,184,0.1);
+}}
+.control-actions {{ display: flex; align-items: center; gap: 10px; margin-left: auto; flex-wrap: wrap; }}
+body.embed-mode .topbar {{ display: none; }}
 .logo-dot {{
-  width: 10px; height: 10px; border-radius: 50%;
+  width: 12px; height: 12px; border-radius: 50%;
   background: var(--bull-bright); box-shadow: 0 0 14px var(--bull-bright);
   animation: pulseDot 2s infinite;
 }}
@@ -82,11 +101,11 @@ html, body {{
   50% {{ transform: scale(1.35); opacity: 0.6; }}
 }}
 .brand-title {{
-  font-size: 19px; font-weight: 800; letter-spacing: -0.02em;
+  font-size: 25px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15;
   background: linear-gradient(90deg, #f8fafc, #34d399, #38bdf8);
   -webkit-background-clip: text; -webkit-text-fill-color: transparent;
 }}
-.brand-sub {{ font-size: 11px; color: var(--muted); line-height: 1.45; margin-bottom: 2px; }}
+.brand-sub {{ font-size: 11.5px; color: var(--muted); line-height: 1.45; margin-bottom: 1px; }}
 .pill {{
   display: inline-flex; align-items: center; gap: 5px;
   padding: 2px 8px; border-radius: 999px;
@@ -98,13 +117,13 @@ html, body {{
 .pill-amber {{ color: #fbbf24; border-color: rgba(245,158,11,0.42); background: rgba(245,158,11,0.1); }}
 .pill-cyan {{ color: #22d3ee; border-color: rgba(6,182,212,0.38); background: rgba(6,182,212,0.1); }}
 
-.controls {{ display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }}
-.ctrl-group {{ display: flex; flex-direction: column; gap: 2px; }}
-.ctrl-label {{ font-size: 9px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }}
+.controls {{ display: flex; flex-wrap: wrap; align-items: flex-end; gap: 11px; }}
+.ctrl-group {{ display: flex; flex-direction: column; gap: 3px; }}
+.ctrl-label {{ font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }}
 select, input[type="number"] {{
   background: #060a13; color: var(--text);
-  border: 1px solid var(--border-strong); border-radius: 7px;
-  padding: 4px 8px; font-size: 11px; font-family: var(--mono); outline: none;
+  border: 1px solid var(--border-strong); border-radius: 8px;
+  height: 36px; padding: 6px 12px; font-size: 12.5px; font-family: var(--mono); outline: none;
 }}
 select:focus, input[type="number"]:focus {{ border-color: var(--cyan); }}
 .btn {{
@@ -112,6 +131,10 @@ select:focus, input[type="number"]:focus {{ border-color: var(--cyan); }}
   background: #101a2e; color: var(--text);
   padding: 5px 10px; border-radius: 7px; font-size: 11px; font-weight: 600;
   transition: all 0.15s ease;
+}}
+.topbar-controls .btn {{
+  height: 36px; padding: 0 16px; border-radius: 8px; font-size: 12.5px;
+  display: inline-flex; align-items: center; justify-content: center;
 }}
 .btn:hover {{ background: #182744; border-color: var(--cyan); }}
 .btn-primary {{
@@ -407,31 +430,37 @@ select:focus, input[type="number"]:focus {{ border-color: var(--cyan); }}
 <div class="shell">
   <!-- 1. Header & Controls -->
   <header class="topbar">
-    <div class="brand-wrap">
+    <div class="topbar-head">
       <div class="brand-row">
         <span class="logo-dot"></span>
         <span class="brand-title" id="brandTitle">ArthaPulse</span>
+      </div>
+      <div class="status-pills">
         <span class="pill pill-cyan" id="regimeBadge">REGIME: ...</span>
         <span class="pill pill-amber" id="vixBadge">INDIA VIX: ...</span>
         <span class="pill" id="sessionBadge">SESSION</span>
       </div>
-      <div class="brand-sub" id="brandSub">Agentic Multi-Asset Quantitative Engine · Zero-Look-Ahead Causal Market Structure, Unsupervised Anomaly Detection &amp; Institutional Flows</div>
     </div>
+    <div class="brand-sub" id="brandSub">Agentic Multi-Asset Quantitative Engine · Zero-Look-Ahead Causal Market Structure, Unsupervised Anomaly Detection &amp; Institutional Flows</div>
 
-    <div class="controls">
-      <div class="ctrl-group"><span class="ctrl-label">Asset Class</span><select id="selAsset"></select></div>
-      <div class="ctrl-group"><span class="ctrl-label">Universe</span><select id="selUniverse"></select></div>
-      <div class="ctrl-group"><span class="ctrl-label">Timeframe</span><select id="selTimeframe"></select></div>
-      <div class="ctrl-group">
-        <span class="ctrl-label">Refresh</span>
-        <select id="selRefreshMode"><option value="manual">Manual</option><option value="auto">Auto</option></select>
+    <div class="topbar-controls">
+      <div class="controls">
+        <div class="ctrl-group"><span class="ctrl-label">Asset Class</span><select id="selAsset"></select></div>
+        <div class="ctrl-group"><span class="ctrl-label">Universe</span><select id="selUniverse"></select></div>
+        <div class="ctrl-group"><span class="ctrl-label">Timeframe</span><select id="selTimeframe"></select></div>
+        <div class="ctrl-group">
+          <span class="ctrl-label">Refresh</span>
+          <select id="selRefreshMode"><option value="manual">Manual</option><option value="auto">Auto</option></select>
+        </div>
+        <div class="ctrl-group">
+          <span class="ctrl-label">Sec</span>
+          <input id="inpInterval" type="number" min="15" max="900" value="60" style="width:76px;" />
+        </div>
       </div>
-      <div class="ctrl-group">
-        <span class="ctrl-label">Sec</span>
-        <input id="inpInterval" type="number" min="15" max="900" value="60" style="width:60px;" />
+      <div class="control-actions">
+        <button class="btn btn-primary" id="btnRefreshNow">Apply &amp; Refresh</button>
+        <button class="btn btn-replay" id="btnReplayFlow">Replay Flow Animation</button>
       </div>
-      <button class="btn btn-primary" id="btnRefreshNow">Refresh Now</button>
-      <button class="btn btn-replay" id="btnReplayFlow">Replay Flow Animation</button>
     </div>
   </header>
 
@@ -569,6 +598,9 @@ select:focus, input[type="number"]:focus {{ border-color: var(--cyan); }}
 let SNAPSHOT = {snap_json};
 const API_BASE = {api_base_js};
 const EMBED_MODE = {embed_js};
+if (EMBED_MODE) document.body.classList.add("embed-mode");
+let committedRefreshMode = "manual";
+let committedIntervalSec = 60;
 let activeSectorFilter = null;
 let autoTimer = null;
 let pulseFrameId = null;
@@ -1562,12 +1594,16 @@ function markPendingRefresh() {{
   const btn = document.getElementById("btnRefreshNow");
   if (!btn) return;
   const meta = SNAPSHOT.meta || {{}};
+  const selMode = document.getElementById("selRefreshMode").value;
+  const selSec = Math.max(15, parseInt(document.getElementById("inpInterval").value || "60", 10));
   const changed =
     document.getElementById("selAsset").value !== meta.asset_class ||
     document.getElementById("selUniverse").value !== meta.universe ||
-    document.getElementById("selTimeframe").value !== meta.timeframe;
+    document.getElementById("selTimeframe").value !== meta.timeframe ||
+    selMode !== committedRefreshMode ||
+    selSec !== committedIntervalSec;
   btn.classList.toggle("btn-pending", changed);
-  btn.textContent = changed ? "Apply & Refresh" : "Refresh Now";
+  btn.textContent = "Apply & Refresh";
 }}
 
 function openDrilldown(symbol) {{
@@ -1782,6 +1818,8 @@ async function fetchLiveSnapshot() {{
   const asset = document.getElementById("selAsset").value;
   const univ = document.getElementById("selUniverse").value;
   const tf = document.getElementById("selTimeframe").value;
+  committedRefreshMode = document.getElementById("selRefreshMode").value;
+  committedIntervalSec = Math.max(15, parseInt(document.getElementById("inpInterval").value || "60", 10));
   const canCallApi = isLiveApiAvailable();
   if (!canCallApi) {{
     if (EMBED_MODE) window.parent.postMessage({{ type: "arthapulse_controls", asset_class: asset, universe: univ, timeframe: tf }}, "*");
@@ -1793,6 +1831,7 @@ async function fetchLiveSnapshot() {{
     replayFlowAnimation();
     return;
   }}
+  setupAutoRefresh();
   const btn = document.getElementById("btnRefreshNow");
   btn.textContent = "Refreshing..."; btn.disabled = true; btn.classList.remove("btn-pending");
   try {{
@@ -1808,11 +1847,7 @@ async function fetchLiveSnapshot() {{
 }}
 
 function handleControlChange() {{
-  const mode = document.getElementById("selRefreshMode").value;
   markPendingRefresh();
-  if (mode === "auto" && isLiveApiAvailable()) {{
-    fetchLiveSnapshot();
-  }}
 }}
 
 function wireEvents() {{
@@ -1837,8 +1872,8 @@ function wireEvents() {{
     drawDisplacementCurves(dispAnimProgress);
     startSpinePulseAnimation();
   }});
-  document.getElementById("selRefreshMode").addEventListener("change", setupAutoRefresh);
-  document.getElementById("inpInterval").addEventListener("change", setupAutoRefresh);
+  document.getElementById("selRefreshMode").addEventListener("change", markPendingRefresh);
+  document.getElementById("inpInterval").addEventListener("change", markPendingRefresh);
 
   document.getElementById("btnCloseModal").addEventListener("click", () => document.getElementById("chartModal").classList.remove("open"));
   document.getElementById("chartModal").addEventListener("click", e => {{ if (e.target.id === "chartModal") document.getElementById("chartModal").classList.remove("open"); }});
@@ -1862,11 +1897,22 @@ function wireEvents() {{
 
 function setupAutoRefresh() {{
   if (autoTimer) clearInterval(autoTimer);
-  const mode = document.getElementById("selRefreshMode").value;
-  if (mode === "auto" && isLiveApiAvailable()) {{
-    const sec = Math.max(15, parseInt(document.getElementById("inpInterval").value || "60", 10));
+  if (committedRefreshMode === "auto" && isLiveApiAvailable()) {{
+    const sec = Math.max(15, committedIntervalSec || 60);
     autoTimer = setInterval(fetchLiveSnapshot, sec * 1000);
   }}
+}}
+
+function resizeEmbedFrame() {{
+  if (!EMBED_MODE) return;
+  try {{
+    const fe = window.frameElement;
+    if (fe) {{
+      document.documentElement.style.overflowY = "hidden";
+      document.body.style.overflowY = "hidden";
+      fe.style.height = (document.documentElement.scrollHeight + 12) + "px";
+    }}
+  }} catch (e) {{}}
 }}
 
 function bootRender() {{
@@ -1880,6 +1926,7 @@ function bootRender() {{
   dispAnimProgress = 0.05;
   drawDisplacementCurves(0.2);
   startSpinePulseAnimation();
+  setTimeout(resizeEmbedFrame, 60);
 }}
 
 wireEvents();
@@ -1887,6 +1934,7 @@ bootRender();
 window.addEventListener("resize", () => {{
   drawDisplacementCurves(1.0);
   drawDotClusterStrip();
+  resizeEmbedFrame();
 }});
 </script>
 </body>

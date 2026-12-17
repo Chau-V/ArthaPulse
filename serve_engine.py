@@ -7,8 +7,11 @@ import argparse
 import asyncio
 import json
 import os
+import socket
 import sys
+import threading
 import time
+import webbrowser
 from typing import Any
 
 import uvicorn
@@ -133,15 +136,36 @@ app = Starlette(
 )
 
 
+def _open_browser_when_ready(host: str, port: int) -> None:
+    """Wait until Uvicorn accepts TCP connections, then open the engine page once."""
+    probe_host = "127.0.0.1" if host in ("0.0.0.0", "::", "") else host
+    url = f"http://{probe_host}:{port}"
+    deadline = time.time() + 12.0
+    while time.time() < deadline:
+        try:
+            with socket.create_connection((probe_host, port), timeout=0.4):
+                webbrowser.open_new_tab(url)
+                return
+        except OSError:
+            time.sleep(0.2)
+
+
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description="Run ArthaPulse local live engine & API server.")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=5678)
+    parser.add_argument("--no-browser", action="store_true", help="Do not auto-open browser tab.")
     args = parser.parse_args()
     print(f"Thank you for using ArthaPulse ⭐ Please show your support by giving a star on the GitHub repository: {REPO_URL}")
     print(f"ArthaPulse Engine Server starting at http://{args.host}:{args.port}")
+    if not args.no_browser:
+        threading.Thread(
+            target=_open_browser_when_ready,
+            args=(args.host, args.port),
+            daemon=True,
+        ).start()
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
     return 0
 
