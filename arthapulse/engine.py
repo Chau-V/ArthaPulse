@@ -17,6 +17,7 @@ from .config import (
     BENCHMARKS,
     DATA_DIR,
     SNAPSHOT_CACHE_PATH,
+    SNAPSHOT_MTF_CACHE_PATH,
     TIMEFRAMES,
     UNIVERSES_BY_ASSET,
 )
@@ -74,26 +75,16 @@ def _build_candles_payload(df: pd.DataFrame, intraday: bool, limit: int = 120) -
     return out
 
 
-def build_symbol_drilldown(
+def _assemble_drilldown(
     symbol: str,
     yf_symbol: str,
     meta_info: dict[str, Any],
     inst_ctx: dict[str, Any],
-    preloaded_dfs: dict[str, pd.DataFrame] | None = None,
+    preloaded_dfs: dict[str, pd.DataFrame],
+    bar_limit: int = 120,
 ) -> dict[str, Any]:
-    """Build 15m / 1H / 1D interactive candlestick + causal SMC + 4-section sidebar payload."""
-    preloaded_dfs = preloaded_dfs or {}
+    """Assemble candlestick + causal SMC + sidebar metrics from available DataFrames."""
     tfs_out: dict[str, Any] = {}
-    need_fetch: list[str] = []
-    for tf in ("1D", "1H", "15m"):
-        if tf not in preloaded_dfs:
-            need_fetch.append(tf)
-
-    for tf in need_fetch:
-        fetched = batch_download_ohlcv([yf_symbol], timeframe=tf)
-        if yf_symbol in fetched:
-            preloaded_dfs[tf] = fetched[yf_symbol]
-
     for tf in ("1D", "1H", "15m"):
         df = preloaded_dfs.get(tf)
         if df is None or df.empty:
@@ -102,7 +93,7 @@ def build_symbol_drilldown(
         swing_len = 4 if intraday else 5
         smc_res = compute_causal_smc(df, swing_length=swing_len, intraday=intraday)
         tfs_out[tf] = {
-            "candles": _build_candles_payload(df, intraday=intraday, limit=120),
+            "candles": _build_candles_payload(df, intraday=intraday, limit=bar_limit),
             "order_blocks": smc_res["order_blocks"],
             "fvgs": smc_res["fvgs"],
             "bos_events": smc_res["bos_events"],
@@ -149,6 +140,23 @@ def build_symbol_drilldown(
         "fii_idx_fut_long_pct": inst_ctx.get("fii_idx_fut_long_pct"),
         "timeframes": tfs_out,
     }
+
+
+def build_symbol_drilldown(
+    symbol: str,
+    yf_symbol: str,
+    meta_info: dict[str, Any],
+    inst_ctx: dict[str, Any],
+    preloaded_dfs: dict[str, pd.DataFrame] | None = None,
+) -> dict[str, Any]:
+    """Build 15m / 1H / 1D interactive candlestick + causal SMC + 4-section sidebar payload."""
+    preloaded_dfs = dict(preloaded_dfs or {})
+    for tf in ("1D", "1H", "15m"):
+        if tf not in preloaded_dfs:
+            fetched = batch_download_ohlcv([yf_symbol], timeframe=tf)
+            if yf_symbol in fetched:
+                preloaded_dfs[tf] = fetched[yf_symbol]
+    return _assemble_drilldown(symbol, yf_symbol, meta_info, inst_ctx, preloaded_dfs, bar_limit=120)
 
 
 def _compute_conviction_and_score(
@@ -387,6 +395,20 @@ def run_radar(
     for i, c in enumerate(bearish_cards, 1):
         c["rank"] = f"{i:02d}"
 
+    # Batch-prefetch 1H and 15m bars cleanly for benchmarks + cards when preload_intraday_modals=True
+    # (used by Streamlit / GitHub Pages / Jupyter); live serve_engine.py keeps preload_intraday_modals=False
+    # and fetches 1H/15m on demand via /api/drilldown.
+    all_sorted_cards = bullish_sorted + bearish_sorted
+    if preload_intraday_modals:
+        top_modal_cards = all_sorted_cards if len(all_sorted_cards) <= 55 else (bullish_cards + bearish_cards)
+        modal_yfs = list(dict.fromkeys([b["yf"] for b in BENCHMARKS] + [c["yf_symbol"] for c in top_modal_cards]))
+        modal_1h = batch_download_ohlcv(modal_yfs, timeframe="1H") if timeframe != "1H" else tf_map
+        modal_15m = batch_download_ohlcv(modal_yfs, timeframe="15m") if timeframe != "15m" else tf_map
+    else:
+        top_modal_cards = bullish_cards + bearish_cards
+        modal_1h = tf_map if timeframe == "1H" else {}
+        modal_15m = tf_map if timeframe == "15m" else {}
+
     # 6. Benchmarks Strip Cards + Drilldowns
     benchmark_cards: list[dict[str, Any]] = []
     drilldowns: dict[str, Any] = {}
@@ -426,22 +448,16 @@ def run_radar(
         }
         benchmark_cards.append(binfo)
         pre_b = {"1D": bdf_daily} if bdf_daily is not None else {}
+        if b["yf"] in modal_1h:
+            pre_b["1H"] = modal_1h[b["yf"]]
+        if b["yf"] in modal_15m:
+            pre_b["15m"] = modal_15m[b["yf"]]
         if timeframe in ("1H", "15m") and bdf_tf is not None:
             pre_b[timeframe] = bdf_tf
-        drilldowns[b["key"]] = build_symbol_drilldown(b["key"], b["yf"], binfo, inst_ctx, pre_b)
+        drilldowns[b["key"]] = _assemble_drilldown(b["key"], b["yf"], binfo, inst_ctx, pre_b, bar_limit=120)
 
-    # Pre-fetch multi-TF (1D, 1H, 15m) for top cards when building static offline HTML;
-    # in live server mode, 1D/active TF is built immediately and 1H/15m load on-demand via /api/drilldown.
-    top_modal_cards = bullish_cards[:8] + bearish_cards[:8]
-    if preload_intraday_modals:
-        modal_yfs = [c["yf_symbol"] for c in top_modal_cards]
-        modal_1h = batch_download_ohlcv(modal_yfs, timeframe="1H") if timeframe != "1H" else tf_map
-        modal_15m = batch_download_ohlcv(modal_yfs, timeframe="15m") if timeframe != "15m" else tf_map
-    else:
-        modal_1h = tf_map if timeframe == "1H" else {}
-        modal_15m = tf_map if timeframe == "15m" else {}
-
-    for c in bullish_cards + bearish_cards:
+    top_displayed_syms = {c["symbol"] for c in (bullish_cards + bearish_cards)}
+    for c in top_modal_cards:
         pre: dict[str, pd.DataFrame] = {}
         if c.get("_daily_df") is not None:
             pre["1D"] = c["_daily_df"]
@@ -449,44 +465,9 @@ def run_radar(
             pre["1H"] = modal_1h[c["yf_symbol"]]
         if c["yf_symbol"] in modal_15m:
             pre["15m"] = modal_15m[c["yf_symbol"]]
-        if preload_intraday_modals and c["symbol"] in {m["symbol"] for m in top_modal_cards}:
-            drilldowns[c["symbol"]] = build_symbol_drilldown(c["symbol"], c["yf_symbol"], c, inst_ctx, pre)
-        elif pre:
-            # Zero extra network calls: seed available TFs immediately for all visible cards
-            tfs_seed = {}
-            for tf_k, df_k in pre.items():
-                intraday_k = tf_k != "1D"
-                smc_k = compute_causal_smc(df_k, swing_length=4 if intraday_k else 5, intraday=intraday_k)
-                tfs_seed[tf_k] = {
-                    "candles": _build_candles_payload(df_k, intraday=intraday_k, limit=120),
-                    "order_blocks": smc_k["order_blocks"],
-                    "fvgs": smc_k["fvgs"],
-                    "bos_events": smc_k["bos_events"],
-                    "liquidity_pools": smc_k["liquidity_pools"],
-                    "vwap_series": smc_k["vwap_series"],
-                    "vol_delta_series": smc_k["vol_delta_series"],
-                    "pdh": smc_k["pdh"], "pdl": smc_k["pdl"], "orh": smc_k["orh"], "orl": smc_k["orl"],
-                    "latest_vwap": smc_k["latest_vwap"], "latest_vol_delta": smc_k["latest_vol_delta"],
-                    "structure": smc_k["latest_structure"], "structure_label": smc_k["latest_structure_label"],
-                    "bias": smc_k["bias"], "nearest_ob": smc_k.get("nearest_ob"),
-                    "nearest_fvg": smc_k.get("nearest_fvg"), "nearest_liq": smc_k.get("nearest_liq"),
-                    "liq_status": smc_k["liq_status"], "st_dist_pct": smc_k["st_dist_pct"],
-                }
-            deliv_c = inst_ctx.get("delivery_by_symbol", {}).get(c["symbol"], {})
-            deals_c = inst_ctx.get("deals_by_symbol", {}).get(c["symbol"], {})
-            drilldowns[c["symbol"]] = {
-                "symbol": c["symbol"], "yf_symbol": c["yf_symbol"], "display": c["display"],
-                "sector": c["sector"], "price": c["price"], "change_pct": c["change_pct"],
-                "unit": c.get("unit", "INR"), "mad_vol_z": c["mad_vol_z"],
-                "anomaly_score": c["anomaly_score"], "climax_score": c["climax_score"],
-                "exhaustion_alert": c.get("exhaustion_alert"),
-                "delivery_pct": deliv_c.get("delivery_pct"), "delivery_delta": deliv_c.get("delivery_delta"),
-                "turnover_cr": deliv_c.get("turnover_cr"), "deal_net_cr": deals_c.get("net_cr"),
-                "deal_clients": deals_c.get("top_clients", []),
-                "fii_net_cr": inst_ctx.get("fii_net_cr"), "dii_net_cr": inst_ctx.get("dii_net_cr"),
-                "fii_idx_fut_long_pct": inst_ctx.get("fii_idx_fut_long_pct"),
-                "timeframes": tfs_seed,
-            }
+        if pre:
+            lim = 120 if c["symbol"] in top_displayed_syms else 90
+            drilldowns[c["symbol"]] = _assemble_drilldown(c["symbol"], c["yf_symbol"], c, inst_ctx, pre, bar_limit=lim)
 
     # Strip internal DataFrames/features before serialization
     def _clean_card(c: dict[str, Any]) -> dict[str, Any]:
@@ -598,9 +579,10 @@ def run_radar(
 
     try:
         DATA_DIR.mkdir(parents=True, exist_ok=True)
-        SNAPSHOT_CACHE_PATH.write_text(
-            json.dumps(snapshot, ensure_ascii=False), encoding="utf-8"
-        )
+        serialized = json.dumps(snapshot, ensure_ascii=False)
+        SNAPSHOT_CACHE_PATH.write_text(serialized, encoding="utf-8")
+        if preload_intraday_modals:
+            SNAPSHOT_MTF_CACHE_PATH.write_text(serialized, encoding="utf-8")
     except Exception as exc:
         logger.debug("Snapshot cache write skipped: %s", exc)
 

@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from html import escape
+import json
 import time
 
 import streamlit as st
 import streamlit.components.v1 as components
 
-from arthapulse.config import ASSET_CLASSES, TIMEFRAMES, UNIVERSES_BY_ASSET
+from arthapulse.config import ASSET_CLASSES, SNAPSHOT_MTF_CACHE_PATH, TIMEFRAMES, UNIVERSES_BY_ASSET
 from arthapulse.engine import run_radar
 from arthapulse.renderer import render_dashboard_html
 
@@ -106,14 +107,41 @@ st.markdown(
 )
 
 
-@st.cache_data(ttl=120, show_spinner="Scanning markets, causal market structure & institutional flows...")
+def _try_load_warmup(asset_class: str, universe: str, timeframe: str) -> dict | None:
+    """Return Streamlit's multi-TF disk-cached snapshot (< 30 min old) when matching the requested slice."""
+    if not SNAPSHOT_MTF_CACHE_PATH.exists():
+        return None
+    try:
+        if time.time() - SNAPSHOT_MTF_CACHE_PATH.stat().st_mtime >= 1800:
+            return None
+        snap = json.loads(SNAPSHOT_MTF_CACHE_PATH.read_text(encoding="utf-8"))
+        m = snap.get("meta", {})
+        if (
+            m.get("asset_class") == asset_class
+            and m.get("universe") == universe
+            and m.get("timeframe") == timeframe
+        ):
+            d_vals = list((snap.get("drilldowns") or {}).values())
+            if any(len((d.get("timeframes") or {})) >= 2 for d in d_vals[:5]):
+                return snap
+    except Exception:
+        return None
+    return None
+
+
+@st.cache_data(ttl=180, show_spinner="Scanning markets, causal market structure & institutional flows...")
 def cached_radar(asset_class: str, universe: str, timeframe: str, cache_buster: int) -> dict:
+    if cache_buster == 0:
+        warm = _try_load_warmup(asset_class, universe, timeframe)
+        if warm is not None:
+            return warm
     return run_radar(
         asset_class=asset_class,
         universe=universe,
         timeframe=timeframe,
         refresh_institutional=True,
         force_institutional=False,
+        preload_intraday_modals=True,
     )
 
 

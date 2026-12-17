@@ -388,6 +388,7 @@ select:focus, input[type="number"]:focus {{ border-color: var(--cyan); }}
   background: rgba(2, 6, 15, 0.84); backdrop-filter: blur(6px);
   display: none; align-items: center; justify-content: center; padding: 14px;
 }}
+body.embed-mode .modal-backdrop {{ align-items: flex-start; overflow-y: auto; }}
 .modal-backdrop.open {{ display: flex; }}
 .modal-box {{
   width: min(1340px, 98vw); max-height: 92vh;
@@ -395,6 +396,7 @@ select:focus, input[type="number"]:focus {{ border-color: var(--cyan); }}
   border-radius: 14px; display: flex; flex-direction: column; overflow: hidden;
   box-shadow: 0 24px 64px rgba(0,0,0,0.75);
 }}
+body.embed-mode .modal-box {{ max-height: 720px; margin-top: 24px; }}
 .modal-hdr {{
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
   padding: 10px 14px; background: #0b1324; border-bottom: 1px solid var(--border);
@@ -601,6 +603,8 @@ const EMBED_MODE = {embed_js};
 if (EMBED_MODE) document.body.classList.add("embed-mode");
 let committedRefreshMode = "manual";
 let committedIntervalSec = 60;
+let lastClickPageY = 180;
+document.addEventListener("pointerdown", e => {{ lastClickPageY = e.pageY || 180; }});
 let activeSectorFilter = null;
 let autoTimer = null;
 let pulseFrameId = null;
@@ -1606,6 +1610,31 @@ function markPendingRefresh() {{
   btn.textContent = "Apply & Refresh";
 }}
 
+function positionEmbedModal() {{
+  if (!EMBED_MODE) return;
+  const box = document.querySelector("#chartModal .modal-box");
+  if (!box) return;
+  let topPx = 28;
+  let modalH = 680;
+  try {{
+    const fe = window.frameElement;
+    if (fe && window.parent) {{
+      const rect = fe.getBoundingClientRect();
+      const winH = window.parent.innerHeight || 800;
+      modalH = Math.min(720, Math.max(480, winH - 90));
+      const visibleTopInFrame = Math.max(16, -rect.top + 28);
+      const shell = document.querySelector(".shell");
+      const maxH = shell ? shell.scrollHeight : document.documentElement.scrollHeight;
+      const maxTop = Math.max(16, maxH - modalH - 20);
+      topPx = Math.min(maxTop, Math.max(16, visibleTopInFrame + Math.max(0, (winH - modalH) * 0.18)));
+    }}
+  }} catch (e) {{
+    topPx = Math.max(16, (lastClickPageY || 180) - 240);
+  }}
+  box.style.maxHeight = modalH + "px";
+  box.style.marginTop = Math.round(topPx) + "px";
+}}
+
 function openDrilldown(symbol) {{
   modalSymbol = symbol;
   const dd = (SNAPSHOT.drilldowns || {{}})[symbol];
@@ -1622,6 +1651,7 @@ function openDrilldown(symbol) {{
   }}
   const tfs = Object.keys(dd.timeframes || {{}});
   if (!dd.timeframes[modalTf] && tfs.length) modalTf = tfs[0];
+  positionEmbedModal();
   document.getElementById("chartModal").classList.add("open");
   document.querySelectorAll("#modalTfBtns .toggle-pill").forEach(b => b.classList.toggle("active", b.dataset.tf === modalTf));
   renderModalContent();
@@ -1907,10 +1937,15 @@ function resizeEmbedFrame() {{
   if (!EMBED_MODE) return;
   try {{
     const fe = window.frameElement;
-    if (fe) {{
+    const shell = document.querySelector(".shell");
+    if (fe && shell) {{
       document.documentElement.style.overflowY = "hidden";
       document.body.style.overflowY = "hidden";
-      fe.style.height = (document.documentElement.scrollHeight + 12) + "px";
+      const targetH = Math.ceil(shell.getBoundingClientRect().height) + 18;
+      const curH = parseFloat(fe.style.height || "0") || fe.clientHeight || 0;
+      if (Math.abs(targetH - curH) > 4) {{
+        fe.style.height = targetH + "px";
+      }}
     }}
   }} catch (e) {{}}
 }}

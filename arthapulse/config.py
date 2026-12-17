@@ -10,6 +10,7 @@ OUTPUT_DIR = ROOT_DIR / "output"
 SKILLS_DIR = ROOT_DIR / ".agents" / "skills"
 INSTITUTIONAL_CACHE_PATH = DATA_DIR / "institutional_cache.json"
 SNAPSHOT_CACHE_PATH = DATA_DIR / "latest_snapshot.json"
+SNAPSHOT_MTF_CACHE_PATH = DATA_DIR / "latest_snapshot_mtf.json"
 
 ASSET_CLASSES = ("Equity Cash", "Futures", "Options", "Commodities")
 
