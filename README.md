@@ -177,7 +177,7 @@ ArthaPulse-agentic-quant-causal-engine/
 ├── run_pipeline.py              # CLI batch causal & ML pipeline -> HTML report
 ├── serve_engine.py              # Local Starlette + Uvicorn live inference & API server (:5678)
 ├── streamlit_app.py             # Streamlit Community Cloud entrypoint
-├── arthapulse_lab.ipynb         # Interactive Jupyter Notebook (india-market kernel)
+├── arthapulse_lab.ipynb         # Interactive Jupyter Notebook (arthapulse kernel)
 └── requirements.txt
 ```
 
