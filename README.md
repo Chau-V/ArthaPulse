@@ -108,18 +108,18 @@ To surface abnormal institutional participation without supervised label leakage
 Computed strictly from the trailing $W=60$ **prior** sessions $V_{t-W:t-1}$ (excluding the current bar $V_t$ to prevent self-masking):
 
 ```math
-\text{MAD}_t = \operatorname{median}\left(\left|V_{t-W:t-1} - \tilde{V}_{t-W:t-1}\right|\right), \quad \sigma_{\text{rob},t} = \max\left(1.4826 \cdot \text{MAD}_t,\; 0.15\,\tilde{V}_{t-W:t-1},\; 1.0\right)
+\text{MAD}_t = \mathrm{median}\left(\left|V_{t-W:t-1} - \tilde{V}_{t-W:t-1}\right|\right), \quad \sigma_{\text{rob},t} = \max\left(1.4826 \cdot \text{MAD}_t,\; 0.15\,\tilde{V}_{t-W:t-1},\; 1.0\right)
 ```
 
 ```math
-Z_{\text{MAD},t} = \operatorname{clip}\left(\frac{V_t - \tilde{V}_{t-W:t-1}}{\sigma_{\text{rob},t}},\; -4.0,\; 12.0\right)
+Z_{\text{MAD},t} = \mathrm{clip}\left(\frac{V_t - \tilde{V}_{t-W:t-1}}{\sigma_{\text{rob},t}},\; -4.0,\; 12.0\right)
 ```
 
 **ATR-Normalized Displacement Curves (`compute_displacement_curve`):**  
 Computes volume-weighted signed displacement around a $0$ equilibrium baseline alongside a 12-bar directional dot matrix (`+1 / 0 / -1`):
 
 ```math
-D_t = \operatorname{clip}\left(\frac{C_t - \text{EMA}_{20,t}}{\text{ATR}_{14,t}} \sqrt{\operatorname{clip}\left(\frac{V_t}{\operatorname{median}_{20}(V)},\; 0.5,\; 2.5\right)},\; -4.5,\; 4.5\right)
+D_t = \mathrm{clip}\left(\frac{C_t - \text{EMA}_{20,t}}{\text{ATR}_{14,t}} \sqrt{\mathrm{clip}\left(\frac{V_t}{\mathrm{median}_{20}(V)},\; 0.5,\; 2.5\right)},\; -4.5,\; 4.5\right)
 ```
 
 **Climax & Exhaustion Scoring:**  
@@ -264,6 +264,16 @@ $env:PYTHONIOENCODING = "utf-8"
 
 ---
 
+## Methodological Foundations (Implemented in Phase 1)
+
+The Phase 1 quantitative engine is grounded in three core statistical and machine-learning principles:
+
+- **Non-Anticipative Filtration ($\mathcal{F}_t$):** Structural state updates depend strictly on information realized up to bar close $t$, eliminating forward-window look-ahead bias common in centered extremum detectors.
+- **Robust Non-Parametric Scale Estimation:** Normal-consistent Median Absolute Deviation ($1.4826 \cdot \text{MAD}$) computed strictly over prior trailing bars prevents outlier volume spikes from masking themselves (Rousseeuw & Croux, 1993).
+- **Unsupervised Tree-Based Anomaly Isolation:** Cross-sectional `IsolationForest` isolates rare multi-dimensional institutional flow regimes in $O(N \log N)$ without requiring labeled ground-truth targets (Liu, Ting & Zhou, 2008).
+
+---
+
 ## Phase 2 Research Roadmap (Agentic MCP & Derivatives Microstructure)
 
 Phase 2 extends ArthaPulse into **agentic Model Context Protocol (MCP) tool-use** and higher-dimensional **derivatives & cross-asset microstructure modeling**:
@@ -272,12 +282,6 @@ Phase 2 extends ArthaPulse into **agentic Model Context Protocol (MCP) tool-use*
 - **Implied Volatility Surface & Option-Chain Tensor Features:** Expand the 6-D unsupervised `IsolationForest` feature space with strike-wise open-interest gradients, put-call skew, implied-volatility term structure, and gamma-exposure concentration metrics for non-stationary regime-shift detection.
 - **Cross-Asset Basis & Carry Modeling:** Extend causal structure and anomaly scoring to live index/equity futures basis dynamics, term-structure roll yield, and INR-denominated commodity futures (`MCX`) cross-correlations.
 - **Empirical Validation & Leakage-Free Backtesting:** Benchmark causal vs. non-causal feature pipelines under realistic reporting lags, survivorship-adjusted constituent histories, and multi-horizon out-of-sample walk-forward evaluation.
-
-## Methodological Foundations
-
-- **Non-Anticipative Filtration ($\mathcal{F}_t$):** Structural state updates depend strictly on information realized up to bar close $t$, eliminating forward-window look-ahead bias common in centered extremum detectors.
-- **Robust Non-Parametric Scale Estimation:** Normal-consistent Median Absolute Deviation ($1.4826 \cdot \text{MAD}$) computed strictly over prior trailing bars prevents outlier volume spikes from masking themselves (Rousseeuw & Croux, 1993).
-- **Unsupervised Tree-Based Anomaly Isolation:** Cross-sectional `IsolationForest` isolates rare multi-dimensional institutional flow regimes in $O(N \log N)$ without requiring labeled ground-truth targets (Liu, Ting & Zhou, 2008).
 
 ---
 
