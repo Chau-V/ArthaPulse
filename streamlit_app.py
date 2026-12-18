@@ -97,7 +97,7 @@ st.markdown(
       .ap-pill-bear { color: #f87171; border-color: rgba(239,68,68,0.45); background: rgba(239,68,68,0.12); }
       .ap-pill-amber { color: #fbbf24; border-color: rgba(245,158,11,0.45); background: rgba(245,158,11,0.12); }
       .ap-sub {
-        font-size: 11.5px; color: #94a3b8; line-height: 1.45;
+        font-size: 13.5px; color: #94a3b8; line-height: 1.45;
         padding-bottom: 10px; margin-bottom: 10px;
         border-bottom: 1px solid rgba(148,163,184,0.12);
       }

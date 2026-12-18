@@ -105,7 +105,7 @@ body.embed-mode .topbar {{ display: none; }}
   background: linear-gradient(90deg, #f8fafc, #34d399, #38bdf8);
   -webkit-background-clip: text; -webkit-text-fill-color: transparent;
 }}
-.brand-sub {{ font-size: 11.5px; color: var(--muted); line-height: 1.45; margin-bottom: 1px; }}
+.brand-sub {{ font-size: 13.5px; color: var(--muted); line-height: 1.45; margin-bottom: 2px; }}
 .pill {{
   display: inline-flex; align-items: center; gap: 5px;
   padding: 2px 8px; border-radius: 999px;
@@ -422,7 +422,7 @@ body.embed-mode .modal-box {{ max-height: 720px; margin-top: 24px; }}
 .footer {{
   margin-top: 16px; padding-top: 10px; border-top: 1px solid rgba(148,163,184,0.12);
   display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 16px;
-  font-size: 11px; color: var(--muted);
+  font-size: 11.5px; color: var(--muted);
 }}
 .footer-left {{ text-align: left; }}
 .footer-right {{ text-align: right; margin-left: auto; }}
@@ -1565,9 +1565,9 @@ function renderInstitutionalTables() {{
 
   const m = SNAPSHOT.meta;
   document.getElementById("footerLeft").textContent =
-    `${{m.title}}: Built by ${{m.author}}`;
+    `${{m.title}}: Built by ${{m.author}} using Python, Pandas, scikit-learn, TradingView Lightweight Charts & JavaScript. Served via Starlette/Uvicorn, GitHub Actions/Pages, Streamlit & Jupyter`;
   document.getElementById("footerRight").textContent =
-    "Delayed Market Data · Educational analysis, not investment advice.";
+    "Delayed Market Data · Educational analysis only — not SEBI-registered investment advice";
 }}
 
 function showTooltip(ev, encoded) {{
