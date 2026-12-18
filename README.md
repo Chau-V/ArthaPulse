@@ -8,6 +8,26 @@ ArthaPulse is an automated, cloud-safe quantitative market intelligence engine f
 
 ---
 
+## Applied AI Research Focus & Hypotheses
+
+ArthaPulse serves as an applied research testbed for **non-anticipative, reproducible quantitative intelligence** in non-stationary financial markets, structured around three testable hypotheses:
+
+- **RQ1 — Non-Anticipative Filtration vs. Look-Ahead Repainting:** Standard market-structure indicators rely on centered rolling windows (`.shift(-L)`), causing historical pivots and breaks to mutate retroactively as future bars arrive. Does a strict $\mathcal{F}_t$-measurable bar-close wrapper (`_causal_swings`, `_causal_bos_choch`, confirmed `FVG`/`OB`/liquidity) achieve **0.0%** prefix-truncation violation without sacrificing structural recall?
+- **RQ2 — Unsupervised Cross-Sectional Microstructure Discovery:** Can a 6-dimensional ATR- and MAD-normalized feature vector scored via cross-sectional `IsolationForest` reliably isolate multi-feature institutional participation shocks without supervised label leakage or single-metric volume fragility?
+- **RQ3 — Neuro-Symbolic Agent-Tool Decoupling:** Does isolating agentic skill orchestration (`.agents/skills/`) behind deterministic Python `--json` numerical engines prevent LLM arithmetic and time-series hallucination?
+
+---
+
+## Methodological Foundations (Implemented in Phase 1)
+
+The Phase 1 quantitative engine is grounded in three core statistical and machine-learning principles:
+
+- **Non-Anticipative Filtration ($\mathcal{F}_t$):** Structural state updates depend strictly on information realized up to bar close $t$, eliminating forward-window look-ahead bias common in centered extremum detectors.
+- **Robust Non-Parametric Scale Estimation:** Normal-consistent Median Absolute Deviation ($1.4826 \cdot \text{MAD}$) computed strictly over prior trailing bars prevents outlier volume spikes from masking themselves (Rousseeuw & Croux, 1993).
+- **Unsupervised Tree-Based Anomaly Isolation:** Cross-sectional `IsolationForest` isolates rare multi-dimensional institutional flow regimes in $O(N \log N)$ without requiring labeled ground-truth targets (Liu, Ting & Zhou, 2008).
+
+---
+
 ## System Architecture
 
 ```mermaid
@@ -56,15 +76,10 @@ flowchart LR
     CLI --> GHP
 ```
 
----
-
-## Applied AI Research Focus & Hypotheses
-
-ArthaPulse serves as an applied research testbed for **non-anticipative, reproducible quantitative intelligence** in non-stationary financial markets, structured around three testable hypotheses:
-
-- **RQ1 — Non-Anticipative Filtration vs. Look-Ahead Repainting:** Standard market-structure indicators rely on centered rolling windows (`.shift(-L)`), causing historical pivots and breaks to mutate retroactively as future bars arrive. Does a strict $\mathcal{F}_t$-measurable bar-close wrapper (`_causal_swings`, `_causal_bos_choch`, confirmed `FVG`/`OB`/liquidity) achieve **0.0%** prefix-truncation violation without sacrificing structural recall?
-- **RQ2 — Unsupervised Cross-Sectional Microstructure Discovery:** Can a 6-dimensional ATR- and MAD-normalized feature vector scored via cross-sectional `IsolationForest` reliably isolate multi-feature institutional participation shocks without supervised label leakage or single-metric volume fragility?
-- **RQ3 — Neuro-Symbolic Agent-Tool Decoupling:** Does isolating agentic skill orchestration (`.agents/skills/`) behind deterministic Python `--json` numerical engines prevent LLM arithmetic and time-series hallucination?
+### 3-Tier Cache Isolation & Fault Tolerance
+- **Institutional Feeds (`data/institutional_cache.json`, `900s` TTL):** Automatically refreshes NSDL/NSE/BSE feeds with graceful fallback to cached values or price-only execution if an upstream endpoint throttles.
+- **In-Memory Snapshot Cache (`180s` TTL):** Shared by Starlette/Uvicorn (`serve_engine.py`) and `@st.cache_data(ttl=180)` (`streamlit_app.py`) to avoid redundant Yahoo Finance batch requests across rapid refreshes.
+- **Asymmetric Disk Warmup (`1800s`):** Isolates `serve_engine.py`'s lazy `1D` warmup (`data/latest_snapshot.json`) from Streamlit's batch multi-timeframe warmup (`data/latest_snapshot_mtf.json`) so running both surfaces locally never triggers cache thrashing.
 
 ---
 
@@ -133,20 +148,7 @@ Integrates `.agents/skills/exhaustion-reversal/scripts/exhaustion.py` to compute
 
 ---
 
-## Technical Specifications & Data Hygiene
-
-| Dimension | Implementation / Design Choice | Why It Matters in Production |
-| --- | --- | --- |
-| **Zero Look-Ahead Bias** | Bar-close confirmation wrapper (`_causal_swings`, confirmed FVG/BOS/OB) | Prevents future-bar repainting and overstated signal quality |
-| **Corporate-Action Hygiene** | `auto_adjust=True` historical OHLCV (`data_loader.py`) + BSE corporate-action awareness | Prevents artificial structural breaks on splits and bonuses |
-| **Non-Parametric Outliers** | Prior-window 60-bar MAD Volume Z-score + cross-sectional `IsolationForest` | Captures multi-dimensional flow anomalies under heavy-tailed equity volume |
-| **Automated Institutional Feeds** | NSDL FPI, `nselib` OI/delivery/bulk deals, BSE actions cached to `data/institutional_cache.json` | Eliminates manual CSV uploads with graceful offline/rate-limit fallback |
-| **Multi-Surface Delivery** | Static Batch Pipeline (`run_pipeline.py`), Starlette/Uvicorn Inference Server (`serve_engine.py`), Streamlit (`streamlit_app.py`), Jupyter (`arthapulse_lab.ipynb`), GitHub Actions (`deploy.yml`) | One `run_radar` snapshot pipeline (`engine.py`) powers research, local live server, and cloud deployments |
-| **Empirical Caveats** | Uses public `yfinance` feeds + current index constituents; post-close `DELIV_PER`/FPI feeds act as contextual overlays on intraday views | Built for EOD/intraday swing intelligence rather than tick-level execution; multi-year backtests should adjust for survivorship bias and reporting-lag alignment |
-
----
-
-## Empirical Leakage Audit, Complexity & Systems Architecture
+## Empirical Leakage & Anomaly Benchmarks
 
 To verify theoretical guarantees on real non-stationary equities rather than synthetic assumptions alone, [`scripts/evaluate_causal_ablation.py`](scripts/evaluate_causal_ablation.py) benchmarks ArthaPulse across all **50 `NIFTY 50` constituents** (`1y` daily OHLCV, $L=5$, `12` trailing prefix truncations per symbol = **`600` prefix evaluations**):
 
@@ -157,9 +159,31 @@ To verify theoretical guarantees on real non-stationary equities rather than syn
 | **Cross-Sectional `IsolationForest` Separation (`N=50`, `14.0%` flagged)** | — | Mean `\|MAD Vol Z\|`: **`8.59`** (anomaly) vs. **`0.82`** (normal) · Mean `\|Ret Z\|`: **`2.02`** vs. **`0.52`** |
 | **Single-Pass Pipeline Latency (`50` symbols)** | — | Causal Structure + Features: **`7.44 s`** · `IsolationForest`: **`358.06 ms`** · Warm Cache + Render: **`125.9 ms`** |
 
-### Algorithmic Complexity & Cache Isolation
+### Algorithmic Complexity & Measured Latency
 - **Time Complexity:** `_causal_swings` and `_causal_bos_choch` run in single-pass **$O(N \cdot T)$** time across $N$ instruments and $T$ bars (avoiding naive $O(N \cdot T^2)$ prefix re-evaluation), while cross-sectional `IsolationForest` (`n_estimators=120`) scales at **$O(N \log N)$** for $N \in [50, 150]$.
-- **Asymmetric 3-Tier Cache Isolation:** Institutional feeds (`data/institutional_cache.json`, `900s` TTL) degrade gracefully offline; live inference caches in memory (`180s` TTL) while isolating `serve_engine.py`'s lazy `1D` warmup (`data/latest_snapshot.json`, `1800s`) from Streamlit's batch multi-TF warmup (`data/latest_snapshot_mtf.json`, `1800s`) so concurrent local runs never cause cache thrashing.
+- **End-to-End Inference Speed:** Cold `1D` `NIFTY 50` scan executes in ~`9s`, multi-TF batch preload (`1D + 1H + 15m` across all 53 benchmark + equity symbols) executes in ~`21s`, and warm disk-cached rendering completes in **`125.9 ms`**.
+
+---
+
+## Technical Specifications & Data Hygiene
+
+| Dimension | Implementation / Design Choice | Why It Matters in Production |
+| --- | --- | --- |
+| **Zero Look-Ahead Bias** | Bar-close confirmation wrapper (`_causal_swings`, `_causal_bos_choch`, confirmed FVG/OB) | Prevents future-bar repainting and overstated signal quality |
+| **Corporate-Action Hygiene** | `auto_adjust=True` historical OHLCV (`data_loader.py`) + BSE corporate-action awareness | Prevents artificial structural breaks on splits and bonuses |
+| **Non-Parametric Outliers** | Prior-window 60-bar MAD Volume Z-score + cross-sectional `IsolationForest` | Captures multi-dimensional flow anomalies under heavy-tailed equity volume |
+| **Automated Institutional Feeds** | NSDL FPI, `nselib` OI/delivery/bulk deals, BSE actions cached to `data/institutional_cache.json` | Eliminates manual CSV uploads with graceful offline/rate-limit fallback |
+| **Multi-Surface Delivery** | Static Batch Pipeline (`run_pipeline.py`), Starlette/Uvicorn Inference Server (`serve_engine.py`), Streamlit (`streamlit_app.py`), Jupyter (`arthapulse_lab.ipynb`), GitHub Actions (`deploy.yml`) | One `run_radar` snapshot pipeline (`engine.py`) powers research, local live server, and cloud deployments |
+| **Empirical Caveats** | Uses public `yfinance` feeds + current index constituents; post-close `DELIV_PER`/FPI feeds act as contextual overlays on intraday views | Built for EOD/intraday swing intelligence rather than tick-level execution; multi-year backtests should adjust for survivorship bias and reporting-lag alignment |
+
+---
+
+## Key Capabilities
+
+- **Multi-Asset & Multi-Timeframe Controls:** `Equity Cash` *(default)*, `Futures`, `Options`, `Commodities` across `NIFTY 50`, `NIFTY Next 50`, `NIFTY 100`, and `Top F&O Liquid 150` (`1D`, `1H`, `15m`, `5m`), with synchronized `Manual` (hold-off until `Apply & Refresh`) and `Auto` refresh modes.
+- **21-Sector RRG & Breadth Heatmap:** All 21 NSE sectors/themes (`BANK`, `PVTBANK`, `PSUBANK`, `FINSERV`, `IT`, `AUTO`, `PHARMA`, `HEALTHCARE`, `FMCG`, `METAL`, `REALTY`, `ENERGY`, `OILGAS`, `INFRA`, `PSE`, `CPSE`, `DEFENCE`, `CAPMKT`, `CONSUMPTION`, `MNC`, `MEDIA`) with RRG quadrant, breadth %, and click-to-filter support.
+- **Signature Flow Radar & Ranked Signal Cards:** Lagging vs. Leading Sector Dot-Cluster Strip, ATR-normalized green-over-red displacement curves with 3-way synchronized hover highlighting (wave + spine bar/Bezier cable + card), traveling `0`-baseline pulse, dense tapered spine waterfall, and 4-column ranked Bullish/Bearish cards (`01..12`).
+- **Interactive Drill-Down Chart Modal:** TradingView Lightweight Charts (with zero-dependency HTML5 Canvas fallback), `15m`/`1H`/`1D` live/preloaded switching, and toggleable `Order Block`, `FVG`, `Structure`, `Liquidity`, `VWAP`, `Volume Delta`, `PDH/PDL`, and `ORH/ORL` overlays with a 4-section sidebar.
 
 ---
 
@@ -182,15 +206,6 @@ Every push to `main` and every 15-minute NSE market-hours run in [`.github/workf
 - **Agentic & Quantitative Architecture:** Modular Deterministic Skills (`.agents/skills/`), `causal_smc.py`, `quant_ml.py`, `engine.py`
 - **Visualization & Interfaces:** Starlette + Uvicorn, `Streamlit`, TradingView Lightweight Charts (with HTML5 Canvas fallback), Jupyter Notebook (`arthapulse_lab.ipynb`)
 - **Deployment & CI/CD:** GitHub Actions, GitHub Pages, Streamlit Community Cloud
-
----
-
-## Key Capabilities
-
-- **Multi-Asset & Multi-Timeframe Controls:** `Equity Cash` *(default)*, `Futures`, `Options`, `Commodities` across `NIFTY 50`, `NIFTY Next 50`, `NIFTY 100`, and `Top F&O Liquid 150` (`1D`, `1H`, `15m`, `5m`), with synchronized `Manual` (hold-off until `Apply & Refresh`) and `Auto` refresh modes.
-- **21-Sector RRG & Breadth Heatmap:** All 21 NSE sectors/themes (`BANK`, `PVTBANK`, `PSUBANK`, `FINSERV`, `IT`, `AUTO`, `PHARMA`, `HEALTHCARE`, `FMCG`, `METAL`, `REALTY`, `ENERGY`, `OILGAS`, `INFRA`, `PSE`, `CPSE`, `DEFENCE`, `CAPMKT`, `CONSUMPTION`, `MNC`, `MEDIA`) with RRG quadrant, breadth %, and click-to-filter support.
-- **Signature Flow Radar & Ranked Signal Cards:** Lagging vs. Leading Sector Dot-Cluster Strip, ATR-normalized green-over-red displacement curves with 3-way synchronized hover highlighting (wave + spine bar/Bezier cable + card), traveling `0`-baseline pulse, dense tapered spine waterfall, and 4-column ranked Bullish/Bearish cards (`01..12`).
-- **Interactive Drill-Down Chart Modal:** TradingView Lightweight Charts (with zero-dependency HTML5 Canvas fallback), `15m`/`1H`/`1D` live/preloaded switching, and toggleable `Order Block`, `FVG`, `Structure`, `Liquidity`, `VWAP`, `Volume Delta`, `PDH/PDL`, and `ORH/ORL` overlays with a 4-section sidebar.
 
 ---
 
@@ -264,16 +279,6 @@ $env:PYTHONIOENCODING = "utf-8"
 
 ---
 
-## Methodological Foundations (Implemented in Phase 1)
-
-The Phase 1 quantitative engine is grounded in three core statistical and machine-learning principles:
-
-- **Non-Anticipative Filtration ($\mathcal{F}_t$):** Structural state updates depend strictly on information realized up to bar close $t$, eliminating forward-window look-ahead bias common in centered extremum detectors.
-- **Robust Non-Parametric Scale Estimation:** Normal-consistent Median Absolute Deviation ($1.4826 \cdot \text{MAD}$) computed strictly over prior trailing bars prevents outlier volume spikes from masking themselves (Rousseeuw & Croux, 1993).
-- **Unsupervised Tree-Based Anomaly Isolation:** Cross-sectional `IsolationForest` isolates rare multi-dimensional institutional flow regimes in $O(N \log N)$ without requiring labeled ground-truth targets (Liu, Ting & Zhou, 2008).
-
----
-
 ## Phase 2 Research Roadmap (Agentic MCP & Derivatives Microstructure)
 
 Phase 2 extends ArthaPulse into **agentic Model Context Protocol (MCP) tool-use** and higher-dimensional **derivatives & cross-asset microstructure modeling**:
@@ -282,7 +287,5 @@ Phase 2 extends ArthaPulse into **agentic Model Context Protocol (MCP) tool-use*
 - **Implied Volatility Surface & Option-Chain Tensor Features:** Expand the 6-D unsupervised `IsolationForest` feature space with strike-wise open-interest gradients, put-call skew, implied-volatility term structure, and gamma-exposure concentration metrics for non-stationary regime-shift detection.
 - **Cross-Asset Basis & Carry Modeling:** Extend causal structure and anomaly scoring to live index/equity futures basis dynamics, term-structure roll yield, and INR-denominated commodity futures (`MCX`) cross-correlations.
 - **Empirical Validation & Leakage-Free Backtesting:** Benchmark causal vs. non-causal feature pipelines under realistic reporting lags, survivorship-adjusted constituent histories, and multi-horizon out-of-sample walk-forward evaluation.
-
----
 
 _Educational analysis only — not SEBI-registered investment advice._
