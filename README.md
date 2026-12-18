@@ -14,7 +14,7 @@ ArthaPulse serves as an applied research testbed for **non-anticipative, reprodu
 
 - **RQ1 — Non-Anticipative Filtration vs. Look-Ahead Repainting:** Standard market-structure indicators rely on centered rolling windows (`.shift(-L)`), causing historical pivots and breaks to mutate retroactively as future bars arrive. Does a strict $\mathcal{F}_t$-measurable bar-close wrapper (`_causal_swings`, `_causal_bos_choch`, confirmed FVG/OB/liquidity) achieve **0.0%** prefix-truncation violation without sacrificing structural recall?
 - **RQ2 — Unsupervised Cross-Sectional Microstructure Discovery:** Can a 6-dimensional ATR- and MAD-normalized feature vector scored via cross-sectional IsolationForest reliably isolate multi-feature institutional participation shocks without supervised label leakage or single-metric volume fragility?
-- **RQ3 — Neuro-Symbolic Agent-Tool Decoupling:** Does isolating agentic skill orchestration (`.agents/skills/`) behind deterministic Python `--json` numerical engines prevent LLM arithmetic and time-series hallucination?
+- **RQ3 — Neuro-Symbolic Agent-Tool Decoupling:** Does isolating agentic skill orchestration ([.agents/skills/](.agents/skills/)) behind deterministic Python `--json` numerical engines prevent LLM arithmetic and time-series hallucination?
 
 ---
 
@@ -79,7 +79,7 @@ flowchart LR
 ### 3-Tier Cache Isolation & Fault Tolerance
 - **Institutional Feeds (data/institutional_cache.json, 900s TTL):** Automatically refreshes NSDL/NSE/BSE feeds with graceful fallback to cached values or price-only execution if an upstream endpoint throttles.
 - **In-Memory Snapshot Cache (180s TTL):** Shared by Starlette/Uvicorn ([serve_engine.py](serve_engine.py)) and `@st.cache_data(ttl=180)` ([streamlit_app.py](streamlit_app.py)) to avoid redundant Yahoo Finance batch requests across rapid refreshes.
-- **Asymmetric Disk Warmup (1800s):** Isolates `serve_engine.py`'s lazy 1D warmup (`data/latest_snapshot.json`) from Streamlit's batch multi-timeframe warmup (`data/latest_snapshot_mtf.json`) so running both surfaces locally never triggers cache thrashing.
+- **Asymmetric Disk Warmup (1800s):** Isolates [serve_engine.py](serve_engine.py)'s lazy 1D warmup (data/latest_snapshot.json) from Streamlit's batch multi-timeframe warmup (data/latest_snapshot_mtf.json) so running both surfaces locally never triggers cache thrashing.
 
 ---
 
@@ -87,7 +87,7 @@ flowchart LR
 
 ### 1. Zero-Look-Ahead Causal Market Structure ([arthapulse/causal_smc.py](arthapulse/causal_smc.py))
 
-Conventional swing/structure implementations rely on centered rolling extrema (`.shift(-L)`), which retroactively repaint past pivots and structure breaks when future candles arrive. `causal_smc.py` enforces strict **bar-close temporal invariance**:
+Conventional swing/structure implementations rely on centered rolling extrema (`.shift(-L)`), which retroactively repaint past pivots and structure breaks when future candles arrive. [causal_smc.py](arthapulse/causal_smc.py) enforces strict **bar-close temporal invariance**:
 
 - **Causal Swing Detection (`_causal_swings`):** A pivot at bar $t$ depends solely on $[t - L, t + L]$ ($L = 5$ daily, $L = 4$ intraday), becomes observable strictly at confirmation index $c_{\text{swing}}(t) = t + L$, and remains immutable once confirmed (never erased by subsequent same-polarity extrema).
 - **Confirmed Structural Events (`_causal_bos_choch`, FVG, OB, Liquidity):** BOS/CHoCH breaks are evaluated strictly left-to-right across already-confirmed swings (`confirmed_idx = max(broken_idx, c_swing)`), FVGs confirm at $c_{\text{fvg}}(t) = t + 1$ with strictly forward mitigation where $m > c_{\text{fvg}}(t)$, Order Blocks activate strictly after trigger break confirmation, and Liquidity Pools sweep forward only.
@@ -131,7 +131,7 @@ Z_{\text{MAD},t} = \mathrm{clip}\left(\frac{V_t - \tilde{V}_{t-W:t-1}}{\sigma_{\
 ```
 
 **ATR-Normalized Displacement Curves (`compute_displacement_curve`):**  
-Computes volume-weighted signed displacement around a $0$ equilibrium baseline alongside a 12-bar directional dot matrix (`+1 / 0 / -1`):
+Computes volume-weighted signed displacement around a $0$ equilibrium baseline alongside a 12-bar directional dot matrix (+1 / 0 / -1):
 
 ```math
 D_t = \mathrm{clip}\left(\frac{C_t - \text{EMA}_{20,t}}{\text{ATR}_{14,t}} \sqrt{\mathrm{clip}\left(\frac{V_t}{\mathrm{median}_{20}(V)},\; 0.5,\; 2.5\right)},\; -4.5,\; 4.5\right)
@@ -142,7 +142,7 @@ Integrates [exhaustion.py](.agents/skills/exhaustion-reversal/scripts/exhaustion
 
 ### 4. Macro Regime State-Machine & Modular Agent Skills (.agents/skills/)
 
-- **Macro Regime Engine ([regime.py](.agents/skills/market-regime/scripts/regime.py)):** Evaluates NIFTY, BANKNIFTY, and SENSEX (with ETF volume proxies `NIFTYBEES.NS` / `BANKBEES.NS` and live India VIX) to classify market regimes (*Confirmed uptrend*, *Uptrend under pressure*, *Rally attempt*, *Correction*) with a 0–100 risk score, exposure ceiling %, and max new positions.
+- **Macro Regime Engine ([regime.py](.agents/skills/market-regime/scripts/regime.py)):** Evaluates NIFTY, BANKNIFTY, and SENSEX (with ETF volume proxies NIFTYBEES.NS / BANKBEES.NS and live India VIX) to classify market regimes (*Confirmed uptrend*, *Uptrend under pressure*, *Rally attempt*, *Correction*) with a 0–100 risk score, exposure ceiling %, and max new positions.
 - **21-Sector RRG Engine ([sectors.py](.agents/skills/sector-rotation/scripts/sectors.py)):** Computes weekly RS-Ratio, RS-Momentum, RRG quadrant transitions, cyclical-vs-defensive tilt, and member breadth across all 21 NSE sectors/themes.
 - **Skill-Driven Decoupling:** Domain modules (breakout-planner, exhaustion-reversal, fii-dii-flows, indian-market-structure, market-regime, momentum-scanner, sector-rotation, technical-analysis, broker-integration) execute deterministically in Python rather than inside LLM context.
 
@@ -172,7 +172,7 @@ To verify theoretical guarantees on real non-stationary equities rather than syn
 | **Zero Look-Ahead Bias** | Bar-close confirmation wrapper (`_causal_swings`, `_causal_bos_choch`, confirmed FVG/OB) | Prevents future-bar repainting and overstated signal quality |
 | **Corporate-Action Hygiene** | `auto_adjust=True` historical OHLCV ([data_loader.py](arthapulse/data_loader.py)) + BSE corporate-action awareness | Prevents artificial structural breaks on splits and bonuses |
 | **Non-Parametric Outliers** | Prior-window 60-bar MAD Volume Z-score + cross-sectional IsolationForest | Captures multi-dimensional flow anomalies under heavy-tailed equity volume |
-| **Automated Institutional Feeds** | NSDL FPI, nselib OI/delivery/bulk deals, BSE actions cached to `data/institutional_cache.json` | Eliminates manual CSV uploads with graceful offline/rate-limit fallback |
+| **Automated Institutional Feeds** | NSDL FPI, nselib OI/delivery/bulk deals, BSE actions cached to data/institutional_cache.json | Eliminates manual CSV uploads with graceful offline/rate-limit fallback |
 | **Multi-Surface Delivery** | Static Batch Pipeline ([run_pipeline.py](run_pipeline.py)), Starlette/Uvicorn Server ([serve_engine.py](serve_engine.py)), Streamlit ([streamlit_app.py](streamlit_app.py)), Jupyter ([arthapulse_lab.ipynb](arthapulse_lab.ipynb)), GitHub Actions ([deploy.yml](.github/workflows/deploy.yml)) | One `run_radar` snapshot pipeline ([engine.py](arthapulse/engine.py)) powers research, local live server, and cloud deployments |
 | **Empirical Caveats** | Uses public yfinance feeds + current index constituents; post-close delivery-% / FPI feeds act as contextual overlays on intraday views | Built for EOD/intraday swing intelligence rather than tick-level execution; multi-year backtests should adjust for survivorship bias and reporting-lag alignment |
 
@@ -195,7 +195,7 @@ Deterministic, offline-safe unit tests live in [tests/](tests/):
 - [tests/test_universes_and_renderer.py](tests/test_universes_and_renderer.py): Verifies multi-asset offline `resolve_universe` and `render_engine_html` structural & hygiene assertions.
 - [tests/test_ablation.py](tests/test_ablation.py): Verifies zero causal prefix violations and IsolationForest cross-sectional flagging via `run_ablation(offline=True)`.
 
-Every push to `main` and every 15-minute NSE market-hours run in [.github/workflows/deploy.yml](.github/workflows/deploy.yml) executes `python -m unittest discover -s tests -v` before generating and deploying GitHub Pages.
+Every push to main and every 15-minute NSE market-hours run in [.github/workflows/deploy.yml](.github/workflows/deploy.yml) executes `python -m unittest discover -s tests -v` before generating and deploying GitHub Pages.
 
 ---
 
@@ -249,7 +249,7 @@ cd ArthaPulse-agentic-quant-causal-engine
 pip install -r requirements.txt
 ```
 
-From the cloned repository root (`cd ArthaPulse-agentic-quant-causal-engine`), on **Windows PowerShell** enforce UTF-8 before running:
+From the cloned repository root, on **Windows PowerShell** enforce UTF-8 before running:
 
 ```powershell
 $env:PYTHONUTF8 = "1"
