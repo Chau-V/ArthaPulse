@@ -59,6 +59,7 @@ html, body {{
   font-size: 13px;
   line-height: 1.4;
   overflow-x: hidden;
+  overflow-anchor: none;
 }}
 .shell {{ max-width: 1620px; margin: 0 auto; padding: 14px 16px 26px; }}
 body.embed-mode .shell {{ padding-top: 2px; padding-bottom: 12px; }}
@@ -226,7 +227,7 @@ select:focus, input[type="number"]:focus {{ border-color: var(--cyan); }}
   overflow: hidden;
 }}
 #dispCanvas {{
-  width: 100%; height: 100%; display: block; cursor: crosshair;
+  position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair;
 }}
 .sector-overlay-col {{
   position: absolute;
@@ -270,7 +271,8 @@ select:focus, input[type="number"]:focus {{ border-color: var(--cyan); }}
   text-align: center; font-family: var(--mono); padding: 2px 4px 4px;
   display: flex; justify-content: center; gap: 10px; font-size: 11px; font-weight: 800;
 }}
-#spineCanvas {{ width: 100%; flex: 1; display: block; }}
+.spine-stage {{ position: relative; flex: 1; min-height: 0; width: 100%; overflow: hidden; }}
+#spineCanvas {{ position: absolute; inset: 0; width: 100%; height: 100%; display: block; }}
 
 /* Right 4-Column Bullish & Bearish Ranked Cards (exact 50/50 vertical split matching 0 baseline) */
 .cards-area {{
@@ -503,7 +505,7 @@ body.embed-mode .modal-box {{ max-height: 720px; margin-top: 24px; }}
       <!-- Center: Tapered Vertical Split Spine Waterfall + Animated Dotted Bezier Streams -->
       <div class="spine-col">
         <div class="spine-counter-top" id="spineCounterTop"></div>
-        <canvas id="spineCanvas"></canvas>
+        <div class="spine-stage"><canvas id="spineCanvas"></canvas></div>
       </div>
 
       <!-- Right: 4-Column Bullish & Bearish Ranked Cards -->
@@ -914,9 +916,10 @@ function syncCardHoverHighlight() {{
 function drawDisplacementCurves(progress = 1.0) {{
   const canvas = document.getElementById("dispCanvas");
   if (!canvas) return;
+  const stage = canvas.parentElement || canvas;
   const dpr = window.devicePixelRatio || 1;
-  const w = canvas.clientWidth || 540;
-  const h = canvas.clientHeight || 600;
+  const w = stage.clientWidth || canvas.clientWidth || 540;
+  const h = stage.clientHeight || canvas.clientHeight || 600;
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {{
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
@@ -1217,7 +1220,8 @@ function startSpinePulseAnimation() {{
   function frame(now) {{
     const dt = (now - t0) / 1000.0;
     const dpr = window.devicePixelRatio || 1;
-    const rect = canvas.getBoundingClientRect();
+    const wrap = canvas.parentElement || canvas;
+    const rect = wrap.getBoundingClientRect();
     const w = rect.width || 156;
     const h = rect.height || 560;
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {{
@@ -1941,7 +1945,7 @@ function resizeEmbedFrame() {{
     if (fe && shell) {{
       document.documentElement.style.overflowY = "hidden";
       document.body.style.overflowY = "hidden";
-      const targetH = Math.ceil(shell.getBoundingClientRect().height) + 18;
+      const targetH = Math.ceil(shell.getBoundingClientRect().height) + 8;
       const curH = parseFloat(fe.style.height || "0") || fe.clientHeight || 0;
       if (Math.abs(targetH - curH) > 4) {{
         fe.style.height = targetH + "px";

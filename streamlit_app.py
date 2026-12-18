@@ -257,9 +257,9 @@ def _render_app_body() -> None:
         + f"\n<!-- replay:{st.session_state.replay_nonce} -->"
     )
     if hasattr(st, "iframe"):
-        st.iframe(html_doc, height=2120)
+        st.iframe(html_doc, height="content")
     else:
-        components.html(html_doc, height=2120, scrolling=False)
+        components.html(html_doc, height=1880, scrolling=False)
 
 
 run_every = st.session_state.active_interval if st.session_state.active_refresh_mode == "Auto" else None
