@@ -1,4 +1,4 @@
-"""Zero-look-ahead causal Smart Money Concepts wrapper around smartmoneyconcepts.
+"""Zero-look-ahead causal market structure wrapper enforcing strict bar-close invariance.
 
 Guarantees bar-close confirmation:
 - Swing high/low at bar t is only confirmed once bar (t + swing_length) closes.
@@ -52,25 +52,90 @@ def _causal_swings(df: pd.DataFrame, swing_length: int = 5) -> tuple[pd.DataFram
         elif is_lo and not is_hi:
             raw_pivots.append((t, -1, float(lows[t]), t + swing_length))
 
-    # Left-to-right alternation cleanup (causal: never looks beyond current pivot's confirm bar)
-    cleaned: list[tuple[int, int, float, int]] = []
+    # Keep every confirmed pivot immutable once its [t-L, t+L] window closes (zero retroactive deletion)
     for t, pol, price, conf in raw_pivots:
-        if not cleaned:
-            cleaned.append((t, pol, price, conf))
-            continue
-        pt, ppol, pprice, pconf = cleaned[-1]
-        if pol == ppol:
-            if (pol == 1 and price > pprice) or (pol == -1 and price < pprice):
-                cleaned[-1] = (t, pol, price, max(conf, pconf))
-        else:
-            cleaned.append((t, pol, price, conf))
-
-    for t, pol, price, conf in cleaned:
         hl[t] = pol
         lvl[t] = price
         confirmed_at[t] = conf
 
     return pd.DataFrame({"HighLow": hl, "Level": lvl}, index=df.index), confirmed_at
+
+
+def _causal_bos_choch(
+    closes: np.ndarray,
+    swings_df: pd.DataFrame,
+    swing_conf: dict[int, int],
+    orig_index: Any,
+    intraday: bool,
+) -> list[dict[str, Any]]:
+    """Detect BOS/CHoCH strictly bar-by-bar using only already-confirmed swings."""
+    n = len(closes)
+    by_conf: dict[int, list[tuple[int, int, float]]] = {}
+    hl_col = swings_df["HighLow"]
+    lvl_col = swings_df["Level"]
+    for sw_idx in range(n):
+        pol_v = hl_col.iloc[sw_idx]
+        if pd.notna(pol_v) and pol_v != 0:
+            c_idx = swing_conf.get(sw_idx, n)
+            if c_idx < n:
+                by_conf.setdefault(c_idx, []).append((sw_idx, 1 if pol_v > 0 else -1, float(lvl_col.iloc[sw_idx])))
+
+    events: list[dict[str, Any]] = []
+    # active_hi / active_lo: (swing_idx, level, conf_idx, broken)
+    active_hi: tuple[int, float, int, bool] | None = None
+    active_lo: tuple[int, float, int, bool] | None = None
+    trend = 0
+
+    def _emit(kind_dir: int, sw_idx: int, lvl: float, brk_idx: int, conf_idx: int) -> None:
+        nonlocal trend
+        ev_type = "BOS" if (trend == 0 or trend == kind_dir) else "CHoCH"
+        trend = kind_dir
+        events.append(
+            {
+                "type": ev_type,
+                "dir": kind_dir,
+                "label": f"{'Bull' if kind_dir > 0 else 'Bear'} {ev_type}",
+                "short": f"{'+' if kind_dir > 0 else '-'}{ev_type}",
+                "level": round(lvl, 2),
+                "swing_idx": sw_idx,
+                "broken_idx": brk_idx,
+                "confirmed_idx": conf_idx,
+                "time": _chart_time(orig_index[brk_idx], intraday),
+                "date": _iso_ts(orig_index[brk_idx]),
+            }
+        )
+
+    for t in range(n):
+        if t in by_conf:
+            for sw_idx, pol, lvl in by_conf[t]:
+                # Check if price already closed beyond this newly confirmed swing between sw_idx+1 and t
+                first_brk: int | None = None
+                for b in range(sw_idx + 1, t + 1):
+                    if (pol > 0 and closes[b] > lvl) or (pol < 0 and closes[b] < lvl):
+                        first_brk = b
+                        break
+                if pol > 0:
+                    if first_brk is not None:
+                        _emit(1, sw_idx, lvl, first_brk, t)
+                        active_hi = (sw_idx, lvl, t, True)
+                    else:
+                        active_hi = (sw_idx, lvl, t, False)
+                else:
+                    if first_brk is not None:
+                        _emit(-1, sw_idx, lvl, first_brk, t)
+                        active_lo = (sw_idx, lvl, t, True)
+                    else:
+                        active_lo = (sw_idx, lvl, t, False)
+
+        c = float(closes[t])
+        if active_hi is not None and not active_hi[3] and c > active_hi[1]:
+            _emit(1, active_hi[0], active_hi[1], t, t)
+            active_hi = (active_hi[0], active_hi[1], active_hi[2], True)
+        if active_lo is not None and not active_lo[3] and c < active_lo[1]:
+            _emit(-1, active_lo[0], active_lo[1], t, t)
+            active_lo = (active_lo[0], active_lo[1], active_lo[2], True)
+
+    return events
 
 
 def _iso_ts(idx_val: Any) -> str:
@@ -92,7 +157,7 @@ def compute_causal_smc(
     swing_length: int = 5,
     intraday: bool = False,
 ) -> dict[str, Any]:
-    """Compute causal SMC structures, zones, liquidity, VWAP, Volume Delta, and distances."""
+    """Compute causal market structures, zones, liquidity, VWAP, Volume Delta, and distances."""
     if df is None or df.empty or len(df) < max(15, 2 * swing_length + 3):
         return {
             "bias": "NEUTRAL",
@@ -126,37 +191,14 @@ def compute_causal_smc(
 
     swings_int, swing_conf = _causal_swings(work_int, swing_length=swing_length)
 
-    # 1. BOS / CHoCH with causal confirmation
-    bos_events: list[dict[str, Any]] = []
-    try:
-        bc = smc.smc.bos_choch(work_int, swings_int, close_break=True)
-        for idx_i in range(n):
-            b_val = bc["BOS"].iloc[idx_i]
-            c_val = bc["CHOCH"].iloc[idx_i]
-            if (pd.notna(b_val) and b_val != 0) or (pd.notna(c_val) and c_val != 0):
-                kind = "CHoCH" if (pd.notna(c_val) and c_val != 0) else "BOS"
-                direction = int(c_val if kind == "CHoCH" else b_val)
-                brk_raw = bc["BrokenIndex"].iloc[idx_i]
-                brk_idx = int(brk_raw) if pd.notna(brk_raw) else idx_i
-                conf_idx = max(brk_idx, swing_conf.get(idx_i, idx_i + swing_length))
-                if conf_idx < n and 0 <= brk_idx < n:
-                    bos_events.append(
-                        {
-                            "type": kind,
-                            "dir": 1 if direction > 0 else -1,
-                            "label": f"{'Bull' if direction > 0 else 'Bear'} {kind}",
-                            "short": f"{'+' if direction > 0 else '-'}{kind}",
-                            "level": round(float(bc["Level"].iloc[idx_i]), 2),
-                            "swing_idx": idx_i,
-                            "broken_idx": brk_idx,
-                            "confirmed_idx": conf_idx,
-                            "time": _chart_time(orig_index[brk_idx], intraday),
-                            "date": _iso_ts(orig_index[brk_idx]),
-                        }
-                    )
-    except Exception as exc:
-        logger.debug("SMC bos_choch error: %s", exc)
-
+    # 1. BOS / CHoCH with strictly causal bar-by-bar confirmation
+    bos_events = _causal_bos_choch(
+        work_int["close"].to_numpy(dtype=float),
+        swings_int,
+        swing_conf,
+        orig_index,
+        intraday,
+    )
     bos_events.sort(key=lambda x: x["confirmed_idx"])
     latest_ev = bos_events[-1] if bos_events else None
 

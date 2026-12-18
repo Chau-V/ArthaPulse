@@ -22,7 +22,7 @@ from starlette.routing import Route
 from arthapulse.config import SNAPSHOT_CACHE_PATH
 from arthapulse.engine import build_symbol_drilldown, run_radar
 from arthapulse.institutional_feeds import get_institutional_context
-from arthapulse.renderer import render_dashboard_html
+from arthapulse.renderer import render_engine_html
 
 REPO_URL = os.environ.get(
     "ARTHAPULSE_REPO_URL",
@@ -82,7 +82,7 @@ async def homepage(request) -> HTMLResponse:
     universe = request.query_params.get("universe", "NIFTY 50")
     timeframe = request.query_params.get("timeframe", "1D")
     snap = await asyncio.to_thread(_get_snapshot, asset_class, universe, timeframe, False)
-    html = render_dashboard_html(snap, live_api_base="")
+    html = render_engine_html(snap, live_api_base="")
     return HTMLResponse(html)
 
 

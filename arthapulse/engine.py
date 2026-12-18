@@ -83,7 +83,7 @@ def _assemble_drilldown(
     preloaded_dfs: dict[str, pd.DataFrame],
     bar_limit: int = 120,
 ) -> dict[str, Any]:
-    """Assemble candlestick + causal SMC + sidebar metrics from available DataFrames."""
+    """Assemble candlestick + causal market structure + sidebar metrics from available DataFrames."""
     tfs_out: dict[str, Any] = {}
     for tf in ("1D", "1H", "15m"):
         df = preloaded_dfs.get(tf)
@@ -149,7 +149,7 @@ def build_symbol_drilldown(
     inst_ctx: dict[str, Any],
     preloaded_dfs: dict[str, pd.DataFrame] | None = None,
 ) -> dict[str, Any]:
-    """Build 15m / 1H / 1D interactive candlestick + causal SMC + 4-section sidebar payload."""
+    """Build 15m / 1H / 1D interactive candlestick + causal market structure + 4-section sidebar payload."""
     preloaded_dfs = dict(preloaded_dfs or {})
     for tf in ("1D", "1H", "15m"):
         if tf not in preloaded_dfs:

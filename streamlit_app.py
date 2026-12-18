@@ -11,7 +11,7 @@ import streamlit.components.v1 as components
 
 from arthapulse.config import ASSET_CLASSES, SNAPSHOT_MTF_CACHE_PATH, TIMEFRAMES, UNIVERSES_BY_ASSET
 from arthapulse.engine import run_radar
-from arthapulse.renderer import render_dashboard_html
+from arthapulse.renderer import render_engine_html
 
 st.set_page_config(
     page_title="ArthaPulse — Agentic Multi-Asset Quantitative Engine",
@@ -253,7 +253,7 @@ def _render_app_body() -> None:
             )
 
     html_doc = (
-        render_dashboard_html(snapshot, live_api_base="", embed_mode=True)
+        render_engine_html(snapshot, live_api_base="", embed_mode=True)
         + f"\n<!-- replay:{st.session_state.replay_nonce} -->"
     )
     if hasattr(st, "iframe"):

@@ -1,4 +1,4 @@
-"""Self-contained HTML5/Canvas/SVG dashboard renderer for ArthaPulse."""
+"""Self-contained HTML5/Canvas/SVG interactive engine renderer for ArthaPulse."""
 
 from __future__ import annotations
 
@@ -7,12 +7,12 @@ from pathlib import Path
 from typing import Any
 
 
-def render_dashboard_html(
+def render_engine_html(
     snapshot: dict[str, Any],
     live_api_base: str = "",
     embed_mode: bool = False,
 ) -> str:
-    """Render the complete ArthaPulse interactive dashboard HTML document."""
+    """Render the complete ArthaPulse interactive quantitative engine HTML."""
     snap_json = json.dumps(snapshot, ensure_ascii=False).replace("</", "<\\/")
     api_base_js = json.dumps(live_api_base)
     embed_js = "true" if embed_mode else "false"
@@ -486,7 +486,7 @@ body.embed-mode .modal-box {{ max-height: 720px; margin-top: 24px; }}
   <section class="centerpiece">
     <div class="panel-hdr" style="margin-bottom:8px;">
       <div>
-        <span class="panel-title" style="font-size:12.5px;">Signature Smart Money &amp; Order-Flow Radar</span>
+        <span class="panel-title" style="font-size:12.5px;">Signature Causal Structure &amp; Order-Flow Radar</span>
         <span style="margin-left:8px;font-size:10.5px;color:var(--muted);" id="radarMetaNote"></span>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;" id="radarStatsPills"></div>
@@ -510,8 +510,8 @@ body.embed-mode .modal-box {{ max-height: 720px; margin-top: 24px; }}
       <div class="cards-area" id="cardsArea">
         <div class="cards-half-bull" id="cardsHalfBull">
           <div class="cards-band-hdr">
-            <span class="up">&#9650; BULLISH SMART MONEY LEADERS</span>
-            <span style="color:var(--muted);font-family:var(--mono);font-size:9.5px;">CLICK ANY CARD FOR CAUSAL SMC CHART</span>
+            <span class="up">&#9650; BULLISH INSTITUTIONAL LEADERS</span>
+            <span style="color:var(--muted);font-family:var(--mono);font-size:9.5px;">CLICK ANY CARD FOR CAUSAL STRUCTURE CHART</span>
           </div>
           <div class="cards-4col" id="bullCards"></div>
         </div>
@@ -1109,7 +1109,7 @@ function updateCurveHud(curve) {{
     <div>DISPLACEMENT <strong class="${{curve.displacement>=0?'up':'dn'}}">${{curve.displacement>=0?'+':''}}${{curve.displacement}}</strong></div>
     <div>FROM OPEN <span class="${{(curve.open_chg_pct||0)>=0?'up':'dn'}}">${{fmtPct(curve.open_chg_pct)}}</span> &nbsp;|&nbsp; Vz ${{curve.mad_vol_z>=0?'+':''}}${{curve.mad_vol_z}}</div>
     <div>STRUCTURE <strong>${{curve.structure}}</strong> ${{curve.structure_date ? "· " + curve.structure_date : ""}}</div>
-    <div style="color:var(--muted);font-size:8.5px;margin-top:2px;">Click to open causal SMC chart</div>
+    <div style="color:var(--muted);font-size:8.5px;margin-top:2px;">Click to open causal structure chart</div>
   `;
 }}
 
@@ -1420,7 +1420,7 @@ function renderCards() {{
   document.getElementById("radarMetaNote").textContent =
     `${{meta.asset_class}} · ${{meta.universe}} · ${{meta.timeframe}} · Last bar ${{meta.last_bar_date}}${{activeSectorFilter ? " · Sector: " + activeSectorFilter : ""}}`;
   document.getElementById("radarStatsPills").innerHTML = `
-    <span class="pill pill-bull">Causal SMC Non-Repainting</span>
+    <span class="pill pill-bull">Zero-Look-Ahead Non-Repainting</span>
     <span class="pill pill-cyan">Auto-Adjusted Structure</span>
   `;
 
@@ -1977,15 +1977,15 @@ window.addEventListener("resize", () => {{
 """
 
 
-def write_dashboard_html(
+def write_engine_html(
     snapshot: dict[str, Any],
     out_path: str | Path,
     live_api_base: str = "",
     embed_mode: bool = False,
 ) -> Path:
-    """Render and write dashboard HTML to disk using UTF-8."""
+    """Render and write the interactive engine HTML view to disk using UTF-8."""
     dest = Path(out_path)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    html = render_dashboard_html(snapshot, live_api_base=live_api_base, embed_mode=embed_mode)
+    html = render_engine_html(snapshot, live_api_base=live_api_base, embed_mode=embed_mode)
     dest.write_text(html, encoding="utf-8")
     return dest

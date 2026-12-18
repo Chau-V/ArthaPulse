@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 
 from arthapulse.config import ASSET_CLASSES, SECTOR_21, TIMEFRAMES, UNIVERSES_BY_ASSET
-from arthapulse.renderer import render_dashboard_html
+from arthapulse.renderer import render_engine_html
 from arthapulse.universes import resolve_universe
 
 
@@ -70,7 +70,7 @@ class TestUniversesAndRenderer(unittest.TestCase):
             },
             "drilldowns": {},
         }
-        html = render_dashboard_html(minimal_snapshot, live_api_base="")
+        html = render_engine_html(minimal_snapshot, live_api_base="")
         self.assertIn("<!DOCTYPE html>", html)
         self.assertIn("dispCanvas", html)
         self.assertIn("spineCanvas", html)
@@ -78,7 +78,10 @@ class TestUniversesAndRenderer(unittest.TestCase):
         self.assertIn("markPendingRefresh", html)
         self.assertIn("positionEmbedModal", html)
         self.assertIn("Apply &amp; Refresh", html)
+        self.assertIn("Zero-Look-Ahead Non-Repainting", html)
         self.assertNotIn("Refresh Now", html)
+        self.assertNotIn("Causal SMC", html)
+        self.assertNotIn("SMART MONEY", html)
         self.assertIn("Agentic Multi-Asset Quantitative Engine", html)
         self.assertIn("footerLeft", html)
         self.assertIn("footerRight", html)

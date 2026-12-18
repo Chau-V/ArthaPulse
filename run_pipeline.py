@@ -11,7 +11,7 @@ from pathlib import Path
 
 from arthapulse.config import ASSET_CLASSES, OUTPUT_DIR, TIMEFRAMES
 from arthapulse.engine import run_radar
-from arthapulse.renderer import write_dashboard_html
+from arthapulse.renderer import write_engine_html
 
 REPO_URL = os.environ.get(
     "ARTHAPULSE_REPO_URL",
@@ -50,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--json-out",
         default=None,
-        help="Optional path to also write raw RadarSnapshot JSON",
+        help="Optional path to also write raw engine snapshot JSON",
     )
     parser.add_argument(
         "--no-inst-refresh",
@@ -65,7 +65,7 @@ def main(argv: list[str] | None = None) -> int:
         timeframe=args.timeframe,
         refresh_institutional=not args.no_inst_refresh,
     )
-    out_path = write_dashboard_html(snapshot, args.out)
+    out_path = write_engine_html(snapshot, args.out)
     print(f"Thank you for using ArthaPulse ⭐ Please show your support by giving a star on the GitHub repository: {REPO_URL}")
     print(
         f"ArthaPulse pipeline output -> {out_path} | "
