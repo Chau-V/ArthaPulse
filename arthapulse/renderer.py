@@ -422,7 +422,7 @@ body.embed-mode .modal-box {{ max-height: 720px; margin-top: 24px; }}
 .footer {{
   margin-top: 16px; padding-top: 10px; border-top: 1px solid rgba(148,163,184,0.12);
   display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 16px;
-  font-size: 11.5px; color: var(--muted);
+  font-size: 11px; color: var(--muted);
 }}
 .footer-left {{ text-align: left; }}
 .footer-right {{ text-align: right; margin-left: auto; }}
@@ -1565,9 +1565,9 @@ function renderInstitutionalTables() {{
 
   const m = SNAPSHOT.meta;
   document.getElementById("footerLeft").textContent =
-    `${{m.title}}: Built by ${{m.author}} using Python, Pandas, scikit-learn, TradingView Lightweight Charts & JavaScript. Served via Starlette/Uvicorn, GitHub Actions/Pages, Streamlit & Jupyter`;
+    `${{m.title}}: Built by ${{m.author}} using Python, Pandas, scikit-learn, yfinance, TradingView Lightweight Charts, CSS & JavaScript. Served via Starlette/Uvicorn, GitHub Pages & Streamlit`;
   document.getElementById("footerRight").textContent =
-    "Delayed Market Data · Educational analysis only — not SEBI-registered investment advice";
+    "Delayed Market Data · Educational analysis only";
 }}
 
 function showTooltip(ev, encoded) {{
