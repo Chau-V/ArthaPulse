@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -11,11 +13,11 @@ import numpy as np
 import pandas as pd
 
 from . import __author__, __subtitle__, __title__, __version__
+from .cache_utils import atomic_write_text
 from .causal_smc import compute_causal_smc
 from .config import (
     ASSET_CLASSES,
     BENCHMARKS,
-    DATA_DIR,
     SNAPSHOT_CACHE_PATH,
     SNAPSHOT_MTF_CACHE_PATH,
     TIMEFRAMES,
@@ -206,6 +208,140 @@ def _compute_conviction_and_score(
     return conv, round(dir_sign * base_mag, 2), direction
 
 
+def _analyze_instrument_task(
+    task: tuple[
+        dict[str, Any],
+        pd.DataFrame | None,
+        pd.DataFrame | None,
+        bool,
+        int,
+        dict[str, Any],
+        dict[str, Any],
+        bool,
+        Any,
+    ],
+) -> tuple[dict[str, Any], str] | None:
+    """Compute causal structure, robust Z-scores, exhaustion & ML features for one instrument."""
+    it, df_daily, df_active, intraday_mode, swing_len, deliv, deal, in_fno_ban, corp_action = task
+    if df_active is None or len(df_active) < 15:
+        df_active = df_daily
+    if df_active is None or len(df_active) < 15:
+        return None
+
+    sym = it["symbol"]
+    yfs = it["yf_symbol"]
+    close_now = float(df_active["close"].iloc[-1])
+    open_now = float(df_active["open"].iloc[-1])
+    if intraday_mode and df_daily is not None and len(df_daily) >= 2:
+        prev_close = (
+            float(df_daily["close"].iloc[-2])
+            if df_daily.index[-1].date() == df_active.index[-1].date()
+            else float(df_daily["close"].iloc[-1])
+        )
+    else:
+        prev_close = float(df_active["close"].iloc[-2]) if len(df_active) >= 2 else close_now
+    chg_pct = round(((close_now / prev_close) - 1.0) * 100.0, 2) if prev_close > 0 else 0.0
+    open_chg_pct = round(((close_now / open_now) - 1.0) * 100.0, 2) if open_now > 0 else chg_pct
+
+    ts_str = ""
+    last_ts = df_active.index[-1]
+    if isinstance(last_ts, pd.Timestamp):
+        ts_str = last_ts.strftime("%Y-%m-%d %H:%M") if intraday_mode else last_ts.strftime("%Y-%m-%d")
+
+    smc_res = compute_causal_smc(df_active, swing_length=swing_len, intraday=intraday_mode)
+    mad_z = compute_mad_volume_zscore(df_active["volume"], window=60)
+    disp_curve = compute_displacement_curve(df_active, points=24)
+    dots = compute_dot_matrix(df_active, bars=12)
+    exh = (
+        compute_exhaustion_badge(df_daily, sym, it.get("is_fno", False))
+        if df_daily is not None and len(df_daily) >= 35
+        else {"climax_score": 0, "stage": "not extended", "alert": None}
+    )
+    ml_feat = extract_anomaly_features(df_active, mad_z, deliv.get("delivery_delta", 0.0))
+    latest_bos_dt = smc_res["bos_events"][-1]["date"] if smc_res["bos_events"] else ""
+
+    item_dict = {
+        "symbol": sym,
+        "yf_symbol": yfs,
+        "display": it["display"],
+        "sector": it["sector"],
+        "is_fno": it.get("is_fno", False),
+        "unit": it.get("unit", "INR"),
+        "price": round(close_now, 2),
+        "change_pct": chg_pct,
+        "open_chg_pct": open_chg_pct,
+        "structure": smc_res["latest_structure"],
+        "structure_label": smc_res["latest_structure_label"],
+        "structure_dir": smc_res["latest_structure_dir"],
+        "structure_date": latest_bos_dt,
+        "st_dist_pct": smc_res["st_dist_pct"],
+        "ob_dist_pct": smc_res["nearest_ob_pct"],
+        "fvg_dist_pct": smc_res["nearest_fvg_pct"],
+        "liq_dist_pct": smc_res["nearest_liq_pct"],
+        "liq_status": smc_res["liq_status"],
+        "mad_vol_z": mad_z,
+        "delivery_pct": deliv.get("delivery_pct"),
+        "delivery_delta": deliv.get("delivery_delta"),
+        "turnover_cr": deliv.get("turnover_cr"),
+        "deal_net_cr": deal.get("net_cr"),
+        "climax_score": exh["climax_score"],
+        "exhaustion_stage": exh["stage"],
+        "exhaustion_alert": exh["alert"],
+        "fno_ban": in_fno_ban,
+        "corp_action": corp_action,
+        "dot_matrix": dots,
+        "displacement_curve": disp_curve,
+        "_ml_features": ml_feat,
+        "_smc": smc_res,
+        "_daily_df": df_daily,
+        "_active_df": df_active,
+    }
+    return item_dict, ts_str
+
+
+def _execute_symbol_tasks(
+    tasks: list[tuple[Any, ...]],
+    max_workers: int | None = None,
+    parallel_mode: str | None = None,
+) -> tuple[list[dict[str, Any]], str]:
+    """Run per-symbol feature & structure tasks via thread/process pool or sequential fallback."""
+    if not tasks:
+        return [], ""
+
+    mode = (parallel_mode or os.environ.get("ARTHAPULSE_PARALLEL_MODE", "thread")).strip().lower()
+    env_workers = os.environ.get("ARTHAPULSE_CPU_WORKERS")
+    workers = max_workers if max_workers is not None else (
+        int(env_workers) if env_workers and env_workers.isdigit() else min(4, max(2, os.cpu_count() or 2))
+    )
+
+    results: list[tuple[dict[str, Any], str] | None] = []
+    if mode == "process" and workers > 1 and len(tasks) >= 8:
+        try:
+            with ProcessPoolExecutor(max_workers=workers) as pool:
+                results = list(pool.map(_analyze_instrument_task, tasks))
+        except Exception as exc:
+            logger.debug("ProcessPoolExecutor fallback to threads: %s", exc)
+            results = []
+
+    if not results:
+        if workers > 1 and len(tasks) >= 8 and mode != "serial":
+            with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="quant-scan") as pool:
+                results = list(pool.map(_analyze_instrument_task, tasks))
+        else:
+            results = [_analyze_instrument_task(t) for t in tasks]
+
+    scanned: list[dict[str, Any]] = []
+    last_bar_date = ""
+    for res in results:
+        if res is None:
+            continue
+        item_dict, ts_str = res
+        scanned.append(item_dict)
+        if ts_str > last_bar_date:
+            last_bar_date = ts_str
+    return scanned, last_bar_date
+
+
 def run_radar(
     asset_class: str = "Equity Cash",
     universe: str = "NIFTY 50",
@@ -214,6 +350,8 @@ def run_radar(
     force_institutional: bool = False,
     preload_intraday_modals: bool = True,
     drilldown_limit_each: int = 12,
+    max_workers: int | None = None,
+    parallel_mode: str | None = None,
 ) -> dict[str, Any]:
     """Run the complete ArthaPulse Phase 1 radar scan and return a JSON-safe snapshot."""
     if asset_class not in ASSET_CLASSES:
@@ -224,8 +362,14 @@ def run_radar(
     if timeframe not in TIMEFRAMES:
         timeframe = "1D"
 
-    inst_ctx = get_institutional_context(refresh=refresh_institutional, force=force_institutional)
-    bench_sec = fetch_benchmarks_and_sectors(timeframe=timeframe)
+    # Fetch institutional context, benchmarks/sectors, and universe constituents concurrently
+    with ThreadPoolExecutor(max_workers=3, thread_name_prefix="radar-io") as io_pool:
+        f_inst = io_pool.submit(get_institutional_context, refresh_institutional, force_institutional)
+        f_bench = io_pool.submit(fetch_benchmarks_and_sectors, timeframe)
+        f_univ = io_pool.submit(resolve_universe, asset_class, universe, True)
+        inst_ctx = f_inst.result()
+        bench_sec = f_bench.result()
+        instruments = f_univ.result()
 
     # 1. Market Regime (NIFTY with NIFTYBEES proxy + India VIX)
     vix_val = (inst_ctx.get("india_vix") or {}).get("value")
@@ -249,11 +393,17 @@ def run_radar(
         }
     )
 
-    # 2. Universe OHLCV (daily for structure/exhaustion + active timeframe if intraday)
-    instruments = resolve_universe(asset_class, universe, use_live=True)
+    # 2. Universe OHLCV (daily for structure/exhaustion + active timeframe concurrently if intraday)
     yf_syms = [it["yf_symbol"] for it in instruments]
-    daily_map = batch_download_ohlcv(yf_syms, timeframe="1D", period_override="1y")
-    tf_map = daily_map if timeframe == "1D" else batch_download_ohlcv(yf_syms, timeframe=timeframe)
+    if timeframe == "1D":
+        daily_map = batch_download_ohlcv(yf_syms, timeframe="1D", period_override="1y")
+        tf_map = daily_map
+    else:
+        with ThreadPoolExecutor(max_workers=2, thread_name_prefix="ohlcv-tf") as dl_pool:
+            f_daily = dl_pool.submit(batch_download_ohlcv, yf_syms, "1D", "1y")
+            f_tf = dl_pool.submit(batch_download_ohlcv, yf_syms, timeframe)
+            daily_map = f_daily.result()
+            tf_map = f_tf.result()
 
     deliv_map = inst_ctx.get("delivery_by_symbol", {})
     deals_map = inst_ctx.get("deals_by_symbol", {})
@@ -263,89 +413,27 @@ def run_radar(
     intraday_mode = timeframe != "1D"
     swing_len = 4 if intraday_mode else 5
 
-    scanned: list[dict[str, Any]] = []
-    last_bar_date = ""
-
+    tasks = []
     for it in instruments:
         sym = it["symbol"]
         yfs = it["yf_symbol"]
         df_daily = daily_map.get(yfs)
         df_active = tf_map.get(yfs) if timeframe != "1D" else df_daily
-        if df_active is None or len(df_active) < 15:
-            df_active = df_daily
-        if df_active is None or len(df_active) < 15:
-            continue
+        tasks.append((
+            it,
+            df_daily,
+            df_active,
+            intraday_mode,
+            swing_len,
+            deliv_map.get(sym, {}),
+            deals_map.get(sym, {}),
+            sym in ban_set,
+            corp_map.get(sym),
+        ))
 
-        # Latest quote & % change
-        close_now = float(df_active["close"].iloc[-1])
-        open_now = float(df_active["open"].iloc[-1])
-        if intraday_mode and df_daily is not None and len(df_daily) >= 2:
-            # Compare against prior day's close if available, else prior bar
-            prev_close = float(df_daily["close"].iloc[-2]) if df_daily.index[-1].date() == df_active.index[-1].date() else float(df_daily["close"].iloc[-1])
-        else:
-            prev_close = float(df_active["close"].iloc[-2]) if len(df_active) >= 2 else close_now
-        chg_pct = round(((close_now / prev_close) - 1.0) * 100.0, 2) if prev_close > 0 else 0.0
-        open_chg_pct = round(((close_now / open_now) - 1.0) * 100.0, 2) if open_now > 0 else chg_pct
-
-        last_ts = df_active.index[-1]
-        if isinstance(last_ts, pd.Timestamp):
-            ts_str = last_ts.strftime("%Y-%m-%d %H:%M") if intraday_mode else last_ts.strftime("%Y-%m-%d")
-            if ts_str > last_bar_date:
-                last_bar_date = ts_str
-
-        smc_res = compute_causal_smc(df_active, swing_length=swing_len, intraday=intraday_mode)
-        mad_z = compute_mad_volume_zscore(df_active["volume"], window=60)
-        disp_curve = compute_displacement_curve(df_active, points=24)
-        dots = compute_dot_matrix(df_active, bars=12)
-        deliv = deliv_map.get(sym, {})
-        deal = deals_map.get(sym, {})
-        exh = (
-            compute_exhaustion_badge(df_daily, sym, it.get("is_fno", False))
-            if df_daily is not None and len(df_daily) >= 35
-            else {"climax_score": 0, "stage": "not extended", "alert": None}
-        )
-        ml_feat = extract_anomaly_features(df_active, mad_z, deliv.get("delivery_delta", 0.0))
-
-        latest_bos_dt = smc_res["bos_events"][-1]["date"] if smc_res["bos_events"] else ""
-
-        scanned.append(
-            {
-                "symbol": sym,
-                "yf_symbol": yfs,
-                "display": it["display"],
-                "sector": it["sector"],
-                "is_fno": it.get("is_fno", False),
-                "unit": it.get("unit", "INR"),
-                "price": round(close_now, 2),
-                "change_pct": chg_pct,
-                "open_chg_pct": open_chg_pct,
-                "structure": smc_res["latest_structure"],
-                "structure_label": smc_res["latest_structure_label"],
-                "structure_dir": smc_res["latest_structure_dir"],
-                "structure_date": latest_bos_dt,
-                "st_dist_pct": smc_res["st_dist_pct"],
-                "ob_dist_pct": smc_res["nearest_ob_pct"],
-                "fvg_dist_pct": smc_res["nearest_fvg_pct"],
-                "liq_dist_pct": smc_res["nearest_liq_pct"],
-                "liq_status": smc_res["liq_status"],
-                "mad_vol_z": mad_z,
-                "delivery_pct": deliv.get("delivery_pct"),
-                "delivery_delta": deliv.get("delivery_delta"),
-                "turnover_cr": deliv.get("turnover_cr"),
-                "deal_net_cr": deal.get("net_cr"),
-                "climax_score": exh["climax_score"],
-                "exhaustion_stage": exh["stage"],
-                "exhaustion_alert": exh["alert"],
-                "fno_ban": sym in ban_set,
-                "corp_action": corp_map.get(sym),
-                "dot_matrix": dots,
-                "displacement_curve": disp_curve,
-                "_ml_features": ml_feat,
-                "_smc": smc_res,
-                "_daily_df": df_daily,
-                "_active_df": df_active,
-            }
-        )
+    scanned, last_bar_date = _execute_symbol_tasks(
+        tasks, max_workers=max_workers, parallel_mode=parallel_mode
+    )
 
     # 3. Cross-sectional IsolationForest Anomaly Scoring
     score_isolation_forest(scanned)
@@ -578,11 +666,10 @@ def run_radar(
     }
 
     try:
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
         serialized = json.dumps(snapshot, ensure_ascii=False)
-        SNAPSHOT_CACHE_PATH.write_text(serialized, encoding="utf-8")
+        atomic_write_text(SNAPSHOT_CACHE_PATH, serialized, encoding="utf-8")
         if preload_intraday_modals:
-            SNAPSHOT_MTF_CACHE_PATH.write_text(serialized, encoding="utf-8")
+            atomic_write_text(SNAPSHOT_MTF_CACHE_PATH, serialized, encoding="utf-8")
     except Exception as exc:
         logger.debug("Snapshot cache write skipped: %s", exc)
 

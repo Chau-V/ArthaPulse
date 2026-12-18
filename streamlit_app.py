@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from html import escape
-import json
 import time
 
 import streamlit as st
 import streamlit.components.v1 as components
 
+from arthapulse.cache_utils import atomic_read_json
 from arthapulse.config import ASSET_CLASSES, SNAPSHOT_MTF_CACHE_PATH, TIMEFRAMES, UNIVERSES_BY_ASSET
 from arthapulse.engine import run_radar
 from arthapulse.renderer import render_engine_html
@@ -114,7 +114,7 @@ def _try_load_warmup(asset_class: str, universe: str, timeframe: str) -> dict | 
     try:
         if time.time() - SNAPSHOT_MTF_CACHE_PATH.stat().st_mtime >= 1800:
             return None
-        snap = json.loads(SNAPSHOT_MTF_CACHE_PATH.read_text(encoding="utf-8"))
+        snap = atomic_read_json(SNAPSHOT_MTF_CACHE_PATH)
         m = snap.get("meta", {})
         if (
             m.get("asset_class") == asset_class

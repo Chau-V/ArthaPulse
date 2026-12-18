@@ -7,6 +7,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from .cache_utils import atomic_read_json, atomic_write_json
 from .config import COMMODITIES_UNIVERSE, DATA_DIR, OPTIONS_UNDERLYINGS
 
 logger = logging.getLogger(__name__)
@@ -162,15 +163,14 @@ def map_industry_to_sector(symbol: str, industry: str | None = None) -> str:
 def _load_universe_cache() -> dict[str, Any]:
     if UNIVERSE_CACHE_PATH.exists():
         try:
-            return json.loads(UNIVERSE_CACHE_PATH.read_text(encoding="utf-8"))
+            return atomic_read_json(UNIVERSE_CACHE_PATH)
         except Exception:
             pass
     return {}
 
 
 def _save_universe_cache(payload: dict[str, Any]) -> None:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    UNIVERSE_CACHE_PATH.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    atomic_write_json(UNIVERSE_CACHE_PATH, payload, indent=2)
 
 
 def fetch_nse_universes(use_live: bool = True) -> dict[str, Any]:

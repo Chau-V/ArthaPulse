@@ -12,6 +12,8 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from io import StringIO
 from pathlib import Path
@@ -20,7 +22,10 @@ from typing import Any
 import pandas as pd
 import requests
 
-from .config import DATA_DIR, INSTITUTIONAL_CACHE_PATH
+from .cache_utils import atomic_read_json, atomic_write_json
+from .config import INSTITUTIONAL_CACHE_PATH
+
+_INST_REFRESH_LOCK = threading.Lock()
 
 logger = logging.getLogger(__name__)
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -73,7 +78,7 @@ def _parse_float(val: Any) -> float | None:
 def _load_cache() -> dict[str, Any]:
     if INSTITUTIONAL_CACHE_PATH.exists():
         try:
-            return json.loads(INSTITUTIONAL_CACHE_PATH.read_text(encoding="utf-8"))
+            return atomic_read_json(INSTITUTIONAL_CACHE_PATH)
         except Exception:
             pass
     return {
@@ -91,10 +96,7 @@ def _load_cache() -> dict[str, Any]:
 
 
 def _save_cache(cache: dict[str, Any]) -> None:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    INSTITUTIONAL_CACHE_PATH.write_text(
-        json.dumps(cache, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
+    atomic_write_json(INSTITUTIONAL_CACHE_PATH, cache, indent=2)
 
 
 def fetch_nsdl_fpi(timeout: int = 10) -> dict[str, Any] | None:
@@ -551,82 +553,105 @@ def _compute_flow_summary(cache: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _is_cache_fresh(cache: dict[str, Any], ttl_sec: float = 900.0) -> bool:
+    if not cache.get("updated_at"):
+        return False
+    try:
+        age_sec = (datetime.now(IST) - datetime.fromisoformat(cache["updated_at"])).total_seconds()
+        return age_sec < ttl_sec
+    except Exception:
+        return False
+
+
+def _safe_future_result(fut: Any, label: str, default: Any, timeout: float = 22.0) -> Any:
+    try:
+        return fut.result(timeout=timeout)
+    except Exception as exc:
+        logger.debug("Institutional source '%s' fallback (%s)", label, exc)
+        return default
+
+
 def get_institutional_context(refresh: bool = True, force: bool = False) -> dict[str, Any]:
-    """Fetch live institutional feeds (when refresh=True and cache older than 15m or force=True)."""
+    """Fetch live institutional feeds concurrently with rolling atomic cache and single-flight guard."""
     cache = _load_cache()
-    if cache.get("updated_at"):
-        if not refresh:
+    if cache.get("updated_at") and (not refresh or (not force and _is_cache_fresh(cache))):
+        return _compute_flow_summary(cache)
+
+    with _INST_REFRESH_LOCK:
+        cache = _load_cache()
+        if cache.get("updated_at") and (not refresh or (not force and _is_cache_fresh(cache))):
             return _compute_flow_summary(cache)
-        if not force:
-            try:
-                age_sec = (datetime.now(IST) - datetime.fromisoformat(cache["updated_at"])).total_seconds()
-                if age_sec < 900:
-                    return _compute_flow_summary(cache)
-            except Exception:
-                pass
 
-    nsdl = fetch_nsdl_fpi()
-    if nsdl:
-        cache["nsdl_fpi_latest"] = nsdl
+        oi_hist_seed = list(cache.get("participant_oi_history", []))
+        deliv_seed = dict(cache.get("delivery_by_symbol", {}))
+        deliv_date_seed = cache.get("delivery_date")
 
-    nse_cash = fetch_nse_fiidii_standard()
-    hist_by_date = {r["date"]: r for r in cache.get("fii_dii_history", []) if r.get("date")}
-    if nse_cash and nse_cash.get("date"):
-        iso = _norm_date_str(nse_cash["date"])
-        hist_by_date[iso] = {
-            "date": iso,
-            "fii_buy_cr": nse_cash.get("fii_buy_cr"),
-            "fii_sell_cr": nse_cash.get("fii_sell_cr"),
-            "fii_net_cr": nse_cash.get("fii_net_cr"),
-            "dii_buy_cr": nse_cash.get("dii_buy_cr"),
-            "dii_sell_cr": nse_cash.get("dii_sell_cr"),
-            "dii_net_cr": nse_cash.get("dii_net_cr"),
-            "source": "NSE Provisional",
-        }
-    elif nsdl and nsdl.get("date"):
-        iso = _norm_date_str(nsdl["date"])
-        if iso not in hist_by_date:
+        with ThreadPoolExecutor(max_workers=6, thread_name_prefix="inst-feed") as pool:
+            f_nsdl = pool.submit(fetch_nsdl_fpi)
+            f_nse_cash = pool.submit(fetch_nse_fiidii_standard)
+            f_oi = pool.submit(_fetch_participant_oi_history, oi_hist_seed)
+            f_deliv = pool.submit(_fetch_delivery_snapshot, deliv_seed, deliv_date_seed)
+            f_deals = pool.submit(_fetch_deals_and_ban)
+            f_corp = pool.submit(_fetch_bse_corp_actions)
+            f_vix = pool.submit(_fetch_india_vix)
+
+            nsdl = _safe_future_result(f_nsdl, "nsdl_fpi", None)
+            nse_cash = _safe_future_result(f_nse_cash, "nse_fiidii", None)
+            oi_hist = _safe_future_result(f_oi, "participant_oi", oi_hist_seed)
+            deliv_map, deliv_date = _safe_future_result(
+                f_deliv, "delivery_snapshot", (deliv_seed, deliv_date_seed)
+            )
+            deals, ban_list = _safe_future_result(f_deals, "deals_and_ban", ([], None))
+            corp = _safe_future_result(f_corp, "bse_corp", [])
+            vix = _safe_future_result(f_vix, "india_vix", None)
+
+        if nsdl:
+            cache["nsdl_fpi_latest"] = nsdl
+
+        hist_by_date = {r["date"]: r for r in cache.get("fii_dii_history", []) if r.get("date")}
+        if nse_cash and nse_cash.get("date"):
+            iso = _norm_date_str(nse_cash["date"])
             hist_by_date[iso] = {
                 "date": iso,
-                "fii_buy_cr": nsdl.get("eq_exchange_buy_cr"),
-                "fii_sell_cr": nsdl.get("eq_exchange_sell_cr"),
-                "fii_net_cr": nsdl.get("eq_exchange_net_cr"),
-                "dii_buy_cr": None,
-                "dii_sell_cr": None,
-                "dii_net_cr": None,
-                "source": "NSDL FPI",
+                "fii_buy_cr": nse_cash.get("fii_buy_cr"),
+                "fii_sell_cr": nse_cash.get("fii_sell_cr"),
+                "fii_net_cr": nse_cash.get("fii_net_cr"),
+                "dii_buy_cr": nse_cash.get("dii_buy_cr"),
+                "dii_sell_cr": nse_cash.get("dii_sell_cr"),
+                "dii_net_cr": nse_cash.get("dii_net_cr"),
+                "source": "NSE Provisional",
             }
-    cache["fii_dii_history"] = sorted(hist_by_date.values(), key=lambda x: x["date"])[-60:]
+        elif nsdl and nsdl.get("date"):
+            iso = _norm_date_str(nsdl["date"])
+            if iso not in hist_by_date:
+                hist_by_date[iso] = {
+                    "date": iso,
+                    "fii_buy_cr": nsdl.get("eq_exchange_buy_cr"),
+                    "fii_sell_cr": nsdl.get("eq_exchange_sell_cr"),
+                    "fii_net_cr": nsdl.get("eq_exchange_net_cr"),
+                    "dii_buy_cr": None,
+                    "dii_sell_cr": None,
+                    "dii_net_cr": None,
+                    "source": "NSDL FPI",
+                }
+        cache["fii_dii_history"] = sorted(hist_by_date.values(), key=lambda x: x["date"])[-60:]
+        cache["participant_oi_history"] = oi_hist
+        if deliv_map:
+            cache["delivery_by_symbol"] = deliv_map
+            cache["delivery_date"] = deliv_date
+        if deals:
+            cache["bulk_block_deals"] = deals
+        if ban_list is not None:
+            cache["fno_ban_list"] = ban_list
+        if corp:
+            cache["corporate_actions"] = corp
+        if vix:
+            cache["india_vix"] = vix
 
-    cache["participant_oi_history"] = _fetch_participant_oi_history(
-        cache.get("participant_oi_history", [])
-    )
+        cache["updated_at"] = datetime.now(IST).isoformat(timespec="seconds")
+        try:
+            _save_cache(cache)
+        except Exception as exc:
+            logger.debug("Could not write institutional cache: %s", exc)
 
-    deliv_map, deliv_date = _fetch_delivery_snapshot(
-        cache.get("delivery_by_symbol", {}), cache.get("delivery_date")
-    )
-    if deliv_map:
-        cache["delivery_by_symbol"] = deliv_map
-        cache["delivery_date"] = deliv_date
-
-    deals, ban_list = _fetch_deals_and_ban()
-    if deals:
-        cache["bulk_block_deals"] = deals
-    if ban_list is not None:
-        cache["fno_ban_list"] = ban_list
-
-    corp = _fetch_bse_corp_actions()
-    if corp:
-        cache["corporate_actions"] = corp
-
-    vix = _fetch_india_vix()
-    if vix:
-        cache["india_vix"] = vix
-
-    cache["updated_at"] = datetime.now(IST).isoformat(timespec="seconds")
-    try:
-        _save_cache(cache)
-    except Exception as exc:
-        logger.debug("Could not write institutional cache: %s", exc)
-
-    return _compute_flow_summary(cache)
+        return _compute_flow_summary(cache)
