@@ -39,22 +39,23 @@ flowchart LR
         BSE["api.bseindia.com (Corporate Actions)"]
     end
 
-    subgraph Cache["2. Fault-Tolerant Cache Layer"]
-        IC["data/institutional_cache.json (15m TTL)"]
-        UC["data/universe_cache.json (12h TTL)"]
-        SC["data/latest_snapshot.json & latest_snapshot_mtf.json (30m Warmup)"]
+    subgraph Cache["2. Fault-Tolerant & Distributed Cache Layer"]
+        IC["data/institutional_cache.json (Atomic 15m TTL)"]
+        UC["data/universe_cache.json (Atomic 12h TTL)"]
+        SC["Single-Flight In-Memory / Redis Cache & SET NX PX Locks"]
     end
 
     subgraph Core["3. Skill-Orchestrated Causal & ML Engine"]
         CSMC["causal_smc.py (Bar-Close Causal Structure)"]
         QML["quant_ml.py (MAD Z-Score, IsolationForest, Displacement)"]
         SK["Deterministic Domain Skills (.agents/skills/)"]
-        ENG["engine.py (run_radar Orchestrator)"]
+        ENG["engine.py (Parallel run_radar Orchestrator)"]
     end
 
-    subgraph Surfaces["4. Delivery Surfaces"]
+    subgraph Surfaces["4. Delivery & Worker Surfaces"]
         CLI["run_pipeline.py -> output/arthapulse_report.html"]
-        SRV["serve_engine.py (Starlette/Uvicorn :5678)"]
+        SRV["serve_engine.py (Multi-Worker API, /ready, /metrics, /api/jobs)"]
+        WRK["worker.py (ARQ Async Redis Worker & Cron)"]
         ST["streamlit_app.py (Streamlit Cloud)"]
         NB["arthapulse_lab.ipynb (JupyterLab)"]
         GHP["GitHub Actions CI/CD -> GitHub Pages (15m IST)"]
@@ -69,6 +70,7 @@ flowchart LR
     ENG --> QML
     SK --> QML
     ENG --> SC
+    ENG --> WRK --> SC
     ENG --> CLI
     ENG --> SRV
     ENG --> ST
@@ -76,9 +78,10 @@ flowchart LR
     CLI --> GHP
 ```
 
-### 3-Tier Cache Isolation & Fault Tolerance
-- **Institutional Feeds (data/institutional_cache.json, 900s TTL):** Automatically refreshes NSDL/NSE/BSE feeds with graceful fallback to cached values or price-only execution if an upstream endpoint throttles.
-- **In-Memory Snapshot Cache (180s TTL):** Shared by Starlette/Uvicorn ([serve_engine.py](serve_engine.py)) and `@st.cache_data(ttl=180)` ([streamlit_app.py](streamlit_app.py)) to avoid redundant Yahoo Finance batch requests across rapid refreshes.
+### Distributed Execution, Concurrency & Fault Tolerance
+- **Dual-Mode Architecture (Standalone + Distributed):** When `REDIS_URL` is configured (e.g., via Docker Compose), [serve_engine.py](serve_engine.py) shares snapshots, drilldowns, atomic `SET NX PX` locks, refresh cooldowns, and async `ARQ` background jobs ([worker.py](worker.py)) across multi-worker Uvicorn processes. When `REDIS_URL` is unset (GitHub Actions, Streamlit Community Cloud, single-node local runs), ArthaPulse degrades gracefully to hardened in-process `SingleFlightCache` coalescing without external dependencies.
+- **Atomic Cache I/O & Parallel Ingestion:** Disk JSON caches use temp-file + `os.fsync` + `os.replace` ([cache_utils.py](arthapulse/cache_utils.py)) with per-path locks and Windows NTFS retry guards; institutional feeds run concurrently across 6 worker threads; per-symbol causal/ML inference supports parallel thread and process execution pools (`ARTHAPULSE_PARALLEL_MODE`).
+- **Observability & Readiness Probes:** Exposes `X-Request-ID` & `X-Process-Time-Ms` headers, structured JSON access logs, liveness (`/health`), dependency-aware readiness (`/ready`, returning HTTP 503 if configured Redis is unreachable), non-blocking async job endpoints (`POST /api/jobs/scan`, `GET /api/jobs/{job_id}`), and Prometheus metrics (`/metrics`).
 - **Asymmetric Disk Warmup (1800s):** Isolates [serve_engine.py](serve_engine.py)'s lazy 1D warmup (data/latest_snapshot.json) from Streamlit's batch multi-timeframe warmup (data/latest_snapshot_mtf.json) so running both surfaces locally never triggers cache thrashing.
 
 ---
@@ -194,6 +197,8 @@ Deterministic, offline-safe unit tests live in [tests/](tests/):
 - [tests/test_quant_ml.py](tests/test_quant_ml.py): Verifies self-bar exclusion & outlier resistance in `compute_mad_volume_zscore`, 6-D feature extraction, cross-sectional IsolationForest shock detection, and displacement polarity.
 - [tests/test_universes_and_renderer.py](tests/test_universes_and_renderer.py): Verifies multi-asset offline `resolve_universe` and `render_engine_html` structural & hygiene assertions.
 - [tests/test_ablation.py](tests/test_ablation.py): Verifies zero causal prefix violations and IsolationForest cross-sectional flagging via `run_ablation(offline=True)`.
+- [tests/test_stage_a_concurrency.py](tests/test_stage_a_concurrency.py): Verifies atomic JSON I/O under concurrent readers/writers, 10-thread single-flight coalescing & cooldown, parallel symbol task determinism, and ASGI `/health` & `/ready` headers.
+- [tests/test_stage_b_distributed.py](tests/test_stage_b_distributed.py): Verifies Redis distributed locks & token release, shared cache hits, `ARQ` worker job lifecycle, `/metrics` Prometheus exposition, and `503` degraded readiness checks using `fakeredis`.
 
 Every push to main and every 15-minute NSE market-hours run in [.github/workflows/deploy.yml](.github/workflows/deploy.yml) executes `python -m unittest discover -s tests -v` before generating and deploying GitHub Pages.
 
@@ -205,7 +210,7 @@ Every push to main and every 15-minute NSE market-hours run in [.github/workflow
 - **Market & Institutional Feeds:** yfinance, nselib, bseindia, requests, BeautifulSoup4, lxml
 - **Agentic & Quantitative Architecture:** Modular Deterministic Skills ([.agents/skills/](.agents/skills/)), [causal_smc.py](arthapulse/causal_smc.py), [quant_ml.py](arthapulse/quant_ml.py), [engine.py](arthapulse/engine.py)
 - **Visualization & Interfaces:** Starlette + Uvicorn, Streamlit, TradingView Lightweight Charts (with HTML5 Canvas fallback), Jupyter Notebook ([arthapulse_lab.ipynb](arthapulse_lab.ipynb))
-- **Deployment & CI/CD:** GitHub Actions, GitHub Pages, Streamlit Community Cloud
+- **Distributed Systems, Observability & CI/CD:** Redis, ARQ Async Worker Queue, Prometheus Metrics, Docker / Docker Compose (amd64 & arm64), GitHub Actions, GitHub Pages, Streamlit Community Cloud
 
 ---
 
@@ -216,22 +221,28 @@ ArthaPulse-agentic-quant-causal-engine/
 ├── arthapulse/
 │   ├── __init__.py
 │   ├── config.py                # Asset classes, universes, 21-sector taxonomy
+│   ├── cache_utils.py           # Atomic file I/O (fsync + os.replace) & SingleFlightCache
+│   ├── distributed.py           # Pluggable Redis cache, SET NX PX locks, cooldown & ARQ pool
+│   ├── metrics.py               # Prometheus counters & latency histograms (/metrics)
 │   ├── universes.py             # Automated NSE constituent lists & sector mapper
-│   ├── institutional_feeds.py   # NSDL FPI, nselib OI/delivery/deals, BSE actions, JSON cache
+│   ├── institutional_feeds.py   # Concurrent NSDL FPI, nselib, BSE actions, rolling cache
 │   ├── causal_smc.py            # Zero-look-ahead causal market structure + VWAP/VolDelta
 │   ├── quant_ml.py              # Regime, 21-sector RRG, MAD Vol Z, IsolationForest, Exhaustion
 │   ├── data_loader.py           # Batch yfinance OHLCV loader (auto_adjust=True)
-│   ├── engine.py                # Core run_radar inference orchestrator
+│   ├── engine.py                # Parallel run_radar inference orchestrator
 │   └── renderer.py              # Self-contained HTML/Canvas/SVG + Lightweight Charts renderer
 ├── scripts/
 │   └── evaluate_causal_ablation.py # Reproducible leakage, IsolationForest & latency ablation
-├── tests/                       # Deterministic unit tests (causal invariance, ML, ablation, renderer)
+├── tests/                       # Deterministic unit tests (causal, ML, concurrency, distributed)
 ├── .agents/skills/              # Modular deterministic domain skills
 ├── .devcontainer/               # Reproducible Python 3.11 dev-container configuration
 ├── .streamlit/config.toml       # Dark theme configuration for Streamlit Community Cloud
 ├── .github/workflows/deploy.yml # CI unit tests + 15-min NSE market-hours GitHub Pages deploy
+├── Dockerfile                   # Multi-arch (amd64 & arm64) production image
+├── docker-compose.yml           # Redis + multi-worker API + scalable ARQ worker stack
+├── worker.py                    # ARQ background worker & scheduled NIFTY 50 warmup
 ├── run_pipeline.py              # CLI batch causal & ML pipeline -> HTML report
-├── serve_engine.py              # Local Starlette + Uvicorn live inference & API server (:5678)
+├── serve_engine.py              # Starlette + Uvicorn live inference, jobs & metrics server (:5678)
 ├── streamlit_app.py             # Streamlit Community Cloud entrypoint
 ├── arthapulse_lab.ipynb         # Interactive Jupyter Notebook (arthapulse kernel)
 └── requirements.txt
@@ -269,7 +280,11 @@ $env:PYTHONIOENCODING = "utf-8"
    ```powershell
    python run_pipeline.py --asset-class "Equity Cash" --universe "NIFTY 50" --timeframe "1D" --out output/arthapulse_report.html
    ```
-4. **Run Streamlit App or Jupyter Lab:**
+4. **Run Distributed Multi-Container Stack (Redis + Multi-Worker API + Scaled Workers):**
+   ```powershell
+   docker compose up --build --scale worker=2
+   ```
+5. **Run Streamlit App or Jupyter Lab:**
    ```powershell
    streamlit run streamlit_app.py
    ```

@@ -12,3 +12,7 @@ bseindia>=0.1
 ipykernel>=6.29
 starlette>=0.37
 uvicorn>=0.30
+redis>=5.0,<6
+arq>=0.26
+prometheus-client>=0.20
+fakeredis>=2.23

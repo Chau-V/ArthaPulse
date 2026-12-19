@@ -1,0 +1,62 @@
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - "256mb"
+      - --maxmemory-policy
+      - allkeys-lru
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  api:
+    build: .
+    restart: unless-stopped
+    command: ["uvicorn", "serve_engine:app", "--host", "0.0.0.0", "--port", "5678", "--workers", "2"]
+    ports:
+      - "5678:5678"
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      ARTHAPULSE_CACHE_TTL_SEC: "180"
+      ARTHAPULSE_REFRESH_COOLDOWN_SEC: "10"
+      ARTHAPULSE_PARALLEL_MODE: process
+      ARTHAPULSE_CPU_WORKERS: "2"
+    volumes:
+      - app_data:/app/data
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5678/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  worker:
+    build: .
+    restart: unless-stopped
+    command: ["arq", "worker.WorkerSettings"]
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      ARTHAPULSE_CACHE_TTL_SEC: "180"
+      ARTHAPULSE_PARALLEL_MODE: process
+      ARTHAPULSE_CPU_WORKERS: "2"
+      ARTHAPULSE_WORKER_CONCURRENCY: "4"
+    volumes:
+      - app_data:/app/data
+    depends_on:
+      redis:
+        condition: service_healthy
+
+volumes:
+  redis_data:
+  app_data:
